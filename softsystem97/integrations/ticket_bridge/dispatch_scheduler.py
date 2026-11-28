@@ -90,6 +90,34 @@ def run_pending():
         if issue.ss97_technician:
             continue
 
+
+        bridge = frappe.conf.get("ss97_ticket_bridge") or {}
+
+        if bridge.get("multi_track_enabled") is True:
+
+            if not frappe.get_meta("Issue").has_field(
+                "ss97_required_track"
+            ):
+                continue
+
+            if frappe.db.get_value(
+                "Issue", ticket, "ss97_required_track"
+            ) not in ("L2", "BANK", "CYBER"):
+                continue
+
+            if frappe.db.exists("ToDo", {
+                "reference_type": "Issue",
+                "reference_name": ticket,
+                "status": "Open"
+            }):
+                continue
+
+            if frappe.db.exists(
+                "SS97 Ticket Bridge Event",
+                {"issue": ticket, "action": "assign"}
+            ):
+                continue
+
         if not payment_gate.issue_has_verified_stripe_payment(
             ticket
         ):

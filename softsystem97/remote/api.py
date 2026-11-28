@@ -115,6 +115,21 @@ def prepare_session(ticket_name):
     technician = policy.technician()
     ticket = _issue(ticket_name, lock=True)
     policy.authorize(ticket, "technician")
+
+    current = frappe.db.sql(
+        "SELECT t.name "
+        + policy.approved_assignment_query()
+        + " AND t.reference_name=%s"
+        + " AND t.allocated_to=%s LIMIT 1 FOR UPDATE",
+        (ticket.name, technician)
+    )
+
+    if not current:
+        frappe.throw(
+            "Affectation distante revoquee.",
+            frappe.PermissionError
+        )
+    policy.require_sensitive_work(ticket, "remote")
     if ticket.status == "Closed" or not ticket.customer or not ticket.raised_by:
         frappe.throw("Ticket non admissible.", frappe.PermissionError)
     if policy.client_customer_for_user(ticket.raised_by) != ticket.customer:

@@ -1,0 +1,190 @@
+<main id="ss97-workspace"
+      class="container py-4"
+      lang="{{ lang | e }}"
+      data-csrf="{{ csrf | e }}"
+      data-busy="{{ ui.busy | e }}"
+      data-done="{{ ui.done | e }}"
+      data-error="{{ ui.error | e }}">
+
+<h1>{{ title | e }}</h1>
+
+<nav class="mb-4">
+  <a href="?lang=fr">FR</a> |
+  <a href="?lang=en">EN</a> |
+  <a href="?lang=es">ES</a> |
+  <a href="?lang=ht">HT</a> |
+  <a href="/logout">{{ ui.logout | e }}</a>
+</nav>
+
+<p id="ss97-feedback" role="status" aria-live="polite"></p>
+
+<section class="card p-4 mb-3">
+<h2>{{ ui.tickets | e }}</h2>
+
+{% for row in tickets %}
+<article class="border-bottom py-3">
+<strong>{{ row.name | e }}</strong>
+<p>{{ row.subject | e }} - {{ row.status | e }}</p>
+
+{% if row.name in commentable %}
+<form method="post" data-kind="message">
+<input type="hidden" name="name" value="{{ row.name | e }}">
+<label>{{ ui.message | e }}</label>
+<textarea name="content" class="form-control"
+          required maxlength="5000"></textarea>
+<button type="submit" disabled class="btn btn-primary mt-2">
+{{ ui.send | e }}
+</button>
+</form>
+{% endif %}
+</article>
+{% else %}
+<p>{{ ui.empty | e }}</p>
+{% endfor %}
+</section>
+
+<section class="card p-4 mb-3">
+<h2>{{ ui.missions | e }}</h2>
+
+{% for m in missions %}
+<article class="border-bottom py-3">
+<strong>{{ m.ticket_name | e }}</strong>
+<p>{{ m.state | e }}</p>
+<p>{{ m.route_instructions | e }}</p>
+
+{% if m.state == "OFFERED" %}
+{% set actions = [("ACCEPTED", ui.accept), ("DECLINED", ui.decline)] %}
+{% elif m.state == "ACCEPTED" %}
+{% set actions = [("IN_PROGRESS", ui.start)] %}
+{% elif m.state == "IN_PROGRESS" %}
+{% set actions = [("REPORT_SUBMITTED", ui.report)] %}
+{% else %}
+{% set actions = [] %}
+{% endif %}
+
+{% for state, label in actions %}
+<form method="post" data-kind="mission" class="my-2">
+<input type="hidden" name="mission_id" value="{{ m.mission_id | e }}">
+<input type="hidden" name="state" value="{{ state | e }}">
+
+{% if state == "REPORT_SUBMITTED" %}
+<label>{{ ui.report_hint | e }}</label>
+<textarea name="report_summary" required
+          maxlength="4000" class="form-control"></textarea>
+{% endif %}
+
+<button type="submit" disabled class="btn btn-primary mt-2">
+{{ label | e }}
+</button>
+</form>
+{% endfor %}
+</article>
+{% else %}
+<p>{{ ui.empty | e }}</p>
+{% endfor %}
+</section>
+
+<section class="card p-4 mb-3">
+<h2>{{ ui.agenda | e }}</h2>
+{% for row in appointments %}
+<p>{{ row.ticket | e }} - {{ row.subject | e }}
+   - {{ row.starts_at | e }}</p>
+{% else %}
+<p>{{ ui.empty | e }}</p>
+{% endfor %}
+</section>
+
+<section class="card p-4 mb-3">
+<h2>{{ ui.notices | e }}</h2>
+{% for row in notifications %}
+<p>{{ row.title | e }} - {{ row.reference_name | e }}</p>
+{% else %}
+<p>{{ ui.empty | e }}</p>
+{% endfor %}
+</section>
+</main>
+
+<script>
+(function () {
+    "use strict";
+
+    const root = document.getElementById("ss97-workspace");
+    const feedback = document.getElementById("ss97-feedback");
+
+    const endpoints = {
+        message: "softsystem97.integrations.ticket_bridge.api.add_intervention",
+        mission: "softsystem97.technician_os.api.transition_my_mission"
+    };
+
+    if (!root || !root.dataset.csrf) return;
+
+    root.querySelectorAll("form[data-kind]").forEach(form => {
+        const endpoint = endpoints[form.dataset.kind];
+        if (!endpoint) return;
+
+        const button = form.querySelector("button");
+        button.disabled = false;
+
+        let pending = false;
+        let receipt = "";
+        let previous = "";
+
+        form.addEventListener("submit", async event => {
+            event.preventDefault();
+            if (pending) return;
+
+            pending = true;
+            button.disabled = true;
+            feedback.textContent = root.dataset.busy;
+
+            try {
+                const data = Object.fromEntries(new FormData(form));
+
+                if (form.dataset.kind === "message") {
+                    const snapshot = JSON.stringify(data);
+
+                    if (snapshot !== previous || !receipt) {
+                        receipt = Array.from(
+                            crypto.getRandomValues(new Uint8Array(16)),
+                            b => b.toString(16).padStart(2, "0")
+                        ).join("");
+                        previous = snapshot;
+                    }
+
+                    data.request_id = receipt;
+                    data.audience = "technician";
+                }
+
+                const response = await fetch(
+                    "/api/method/" + endpoint,
+                    {
+                        method: "POST",
+                        credentials: "same-origin",
+                        headers: {
+                            "Content-Type": "application/json",
+                            "Accept": "application/json",
+                            "X-Frappe-CSRF-Token": root.dataset.csrf
+                        },
+                        body: JSON.stringify(data)
+                    }
+                );
+
+                const result = await response.json();
+
+                if (!response.ok || result.exc || !result.message) {
+                    throw new Error("Request rejected");
+                }
+
+                feedback.textContent = root.dataset.done;
+                window.location.reload();
+
+            } catch (error) {
+                feedback.textContent = root.dataset.error;
+            } finally {
+                pending = false;
+                button.disabled = false;
+            }
+        });
+    });
+})();
+</script>

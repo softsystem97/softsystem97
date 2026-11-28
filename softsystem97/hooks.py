@@ -13,11 +13,43 @@ app_version = "1.0.0"
 required_apps = ["erpnext"]
 after_install = "softsystem97.patches.v1_0.stripe_accounting.execute"
 
+# Keep password fields readable throughout the SS97 public/technician portals
+# and ERPNext Desk, regardless of the surrounding light or dark theme.
+# The visibility control is web-only: Desk already has native password widgets.
+web_include_css = [
+    "/assets/softsystem97/css/ss97_human_experience.css?v=20261119-2",
+    "/assets/softsystem97/css/ss97_client_journey.css?v=20261120-1",
+    "/assets/softsystem97/css/password-contrast.css",
+    "/assets/softsystem97/css/portal-contrast.css",
+    "/assets/softsystem97/css/technician_scroll.css?v=20261119-tech-scroll-1",
+]
+web_include_js = [
+    "/assets/softsystem97/js/ss97_human_experience.js?v=20261119-3",
+    "/assets/softsystem97/js/ss97_client_journey.js?v=20261120-1",
+    "/assets/softsystem97/js/password-visibility.js",
+    "/assets/softsystem97/js/ss97_recruitment_form.js?v=20261119-1",
+    # Explicit session check for the technician website, including Website Users.
+    # Version the URL so the browser/CDN cannot reuse the old in-flight legacy
+    # auth bridge after Frappe Cloud deploys a corrected app build.
+    "/assets/softsystem97/js/technician_session_auth.js?v=20261119-tech-pages-5",
+    # Shared FR/EN/ES/HT technician navigation, including the missing HT choice.
+    "/assets/softsystem97/js/technician_language.js?v=20261119-tech-languages-1",
+    # The legacy agenda Web Page had a permanent "Chargement…" placeholder,
+    # but no working script to retrieve appointments or handle errors.
+    "/assets/softsystem97/js/technician_agenda.js?v=20261119-agenda-1",
+    "/assets/softsystem97/js/technician_portal_ui.js?v=20261119-portal-ui-3",
+    # Session-bound legacy exam link and Frappe v16 training role compatibility.
+    "/assets/softsystem97/js/technician_exam_entry.js?v=20261120-exam-1",
+]
+app_include_css = ["/assets/softsystem97/css/password-contrast.css"]
+
 permission_query_conditions = {
 	"SS97 Client Notification": "softsystem97.portal.notifications.get_permission_query_conditions",
+	"Issue": "softsystem97.portal.issue_permissions.get_permission_query_conditions",
 }
 has_permission = {
 	"SS97 Client Notification": "softsystem97.portal.notifications.has_permission",
+	"Issue": "softsystem97.portal.issue_permissions.has_permission",
 }
 
 # --- API publique (whitelist) ---
@@ -55,8 +87,15 @@ fixtures = [
 
 # Only revokes existing bridge approvals; never creates an assignment/grant.
 doc_events = {
+    "File": {
+        "before_insert": "softsystem97.recruitment.validation.enforce_private_job_applicant_file",
+    },
+    "Job Applicant": {
+        "validate": "softsystem97.recruitment.validation.validate_technician_application",
+    },
     "Issue": {
         "validate": [
+            "softsystem97.portal.issue_permissions.validate_ticket_classification",
             "softsystem97.integrations.ticket_bridge.payment_gate.validate_paid_issue",
             "softsystem97.integrations.ticket_bridge.cockpit_completion.validate_pilot_issue",
         ],
