@@ -79,6 +79,17 @@ def _finish(event, doc, detail, response):
     return response
 
 
+
+def _notification_technician(user):
+    config = policy.settings()
+    if config.get("multi_track_enabled") is True:
+        try:
+            return policy.technician(user) == user
+        except frappe.PermissionError:
+            return False
+    return config["technician_role"] in frappe.get_roles(user)
+
+
 def _notify(doc, users, title):
     config = policy.settings()
     for user in sorted({user for user in users if user}):
@@ -188,8 +199,18 @@ def create_ticket(subject, description, request_id):
     doc = frappe.get_doc(dict(doctype='Issue', subject=subject, description=escape(description),
                              customer=client, raised_by=user, status='Open'))
     # Client/customer are session-derived. No user-supplied fields, assignment or identity.
+    from . import identity_guard
     with policy.native_issue_writer():
-        doc.insert()
+        with identity_guard.creation(doc, user, client):
+            doc.insert()
+    if (
+        frappe.db.get_value("Issue", doc.name, "customer") != client
+        or frappe.db.get_value("Issue", doc.name, "raised_by") != user
+    ):
+        frappe.throw(
+            "Rattachement client non confirme.",
+            frappe.PermissionError
+        )
     _notify(doc, [user], 'Confirmation d’ouverture du ticket')
     return _finish(event, doc, 'Ticket ouvert' + business, _result(doc, 'client'))
 
@@ -201,11 +222,42 @@ def assign_ticket(name, technician, request_id):
     policy.technician(technician)
     doc = _issue(name, lock=True)
     doc.check_permission('write')
+    policy.require_ticket_track(doc, technician)
     event, previous = _begin('assign', request_id, [name, technician])
     if previous is not None:
         return previous  # Acknowledgment only; never creates/restores an approval.
     if doc.status == 'Closed':
         frappe.throw('Un ticket clôturé ne peut pas être attribué.')
+
+    if policy.settings().get("multi_track_enabled") is True:
+
+        current = frappe.db.sql(
+            """SELECT allocated_to FROM `tabToDo`
+               WHERE reference_type='Issue'
+                 AND reference_name=%s
+                 AND status='Open'
+               FOR UPDATE""",
+            (name,)
+        )
+
+        approvals = frappe.db.sql(
+            """SELECT technician
+               FROM `tabSS97 Ticket Bridge Event`
+               WHERE issue=%s AND action='assign'
+                 AND revoked=0
+               FOR UPDATE""",
+            (name,)
+        )
+
+        if any(
+            row[0] != technician
+            for row in current + approvals
+        ):
+            frappe.throw(
+                "Une autre affectation existe.",
+                frappe.PermissionError
+            )
+
     previously_approved = policy.assigned(name, technician)
     payment_gate.require_paid_intervention(doc.name, 'assign')
     business = historical.require_authorization('assign', doc, technician=technician)
@@ -242,6 +294,7 @@ def update_status(name, status, expected_modified, request_id):
     policy.technician()
     doc = _issue(name, lock=True)
     policy.authorize(doc, 'technician')
+    policy.require_sensitive_work(doc, "status")
     status = _text(status, 'Statut', 30)
     event, previous = _begin('status', request_id, [name, status, expected_modified])
     if previous is not None:
@@ -260,7 +313,7 @@ def update_status(name, status, expected_modified, request_id):
     users = [r.allocated_to for r in frappe.get_all('ToDo', filters={
         'reference_type': 'Issue', 'reference_name': name, 'status': 'Open'}, fields=['allocated_to'])
         if (frappe.db.get_value('User', r.allocated_to, 'enabled') and
-            policy.settings()['technician_role'] in frappe.get_roles(r.allocated_to) and
+            _notification_technician(r.allocated_to) and
             policy.assigned(name, r.allocated_to))]
     _notify(doc, users + [_client_recipient(doc)],
             'Ticket clôturé' if status == 'Closed' else 'Avancement du ticket')
@@ -273,6 +326,8 @@ def add_intervention(name, content, request_id, audience='technician'):
     policy.actor(audience)
     doc = _issue(name, lock=True)
     policy.authorize(doc, audience)
+    if audience == "technician":
+        policy.require_sensitive_work(doc, "comment")
     content = _text(strip_html(_text(content, 'Commentaire', 5000)), 'Commentaire', 5000)
     event, previous = _begin('comment', request_id, [name, content, audience])
     if previous is not None:
@@ -303,3 +358,49 @@ def get_notifications(audience='technician', offset=0):
             continue
         allowed.append(row)
     return {'notifications': allowed}
+
+
+@frappe.whitelist(methods=["POST"])
+def classify_ticket(name, track):
+    from softsystem97.technician_os.rules import TRACKS
+
+    policy.dispatcher()
+
+    if policy.settings().get("multi_track_enabled") is not True:
+        frappe.throw("Classification non activee.",
+                     frappe.PermissionError)
+
+    if not isinstance(track, str) or track not in TRACKS:
+        frappe.throw("Specialite invalide.",
+                     frappe.PermissionError)
+
+    doc = _issue(name, lock=True)
+    doc.check_permission("write")
+
+    if doc.status == "Closed":
+        frappe.throw("Ticket ferme.",
+                     frappe.PermissionError)
+
+    if doc.get("ss97_required_track") == track:
+        return {"name": name, "track": track}
+
+    if frappe.db.exists(EVENT, {
+        "issue": name,
+        "action": "assign"
+    }):
+        frappe.throw(
+            "Reclassification apres attribution interdite.",
+            frappe.PermissionError
+        )
+
+    frappe.db.set_value(
+        "Issue", name,
+        "ss97_required_track", track
+    )
+
+    doc.add_comment(
+        "Comment",
+        "Classification administrative SS97 : " + track
+    )
+
+    return {"name": name, "track": track}

@@ -485,7 +485,22 @@ def approve_sensitive_mission(mission_id):
 def transition_my_mission(mission_id, state, report_summary=""):
     _enabled()
     profile = _my_active_profile()
+
+    initial = _mission_by_id(mission_id)
+    if not frappe.db.get_value(
+        "Issue", initial.ticket_name,
+        "name", for_update=True
+    ):
+        frappe.throw(
+            "Ticket inaccessible.",
+            frappe.PermissionError
+        )
     mission = _mission_by_id(mission_id, lock=True)
+    if mission.ticket_name != initial.ticket_name:
+        frappe.throw(
+            "Mission modifiee.",
+            frappe.PermissionError
+        )
     if (mission.technician != profile.candidate_user or mission.track != profile.track
             or state not in {"ACCEPTED", "DECLINED", "IN_PROGRESS", "REPORT_SUBMITTED"}
             or not next_mission_state(mission.state, state)):
@@ -501,6 +516,25 @@ def transition_my_mission(mission_id, state, report_summary=""):
         mission.report_submitted_at = now_datetime()
     if state == "ACCEPTED":
         mission.accepted_at = now_datetime()
+
+    if state == "DECLINED":
+        from softsystem97.integrations.ticket_bridge import decline_security
+        point = "ss97_decline_" + uuid4().hex
+        frappe.db.savepoint(point)
+        try:
+            decline_security.revoke(
+                ticket, mission.technician
+            )
+            mission.state = state
+            mission.save(ignore_permissions=True)
+            _log(
+                "MISSION", mission.name,
+                state, profile.candidate_user
+            )
+            return _mission_view(mission)
+        except Exception:
+            frappe.db.rollback(save_point=point)
+            raise
     mission.state = state
     mission.save(ignore_permissions=True)
     _log("MISSION", mission.name, state, profile.candidate_user)
