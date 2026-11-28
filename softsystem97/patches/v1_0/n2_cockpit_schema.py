@@ -105,8 +105,8 @@ FIELDS = [{'fieldname': 'ss97_accepted_on',
   'no_copy': 1},
  {'fieldname': 'ss97_resolved_by',
   'label': 'resolved by',
-  'fieldtype': 'Link',
-  'options': 'User',
+  'fieldtype': 'Small Text',
+  'options': None,
   'default': None,
   'read_only': 1,
   'no_copy': 1},
@@ -251,17 +251,16 @@ def preflight(*, upgrade_legacy=False):
             missing.append(name)
             continue
 
-        legacy_diagnostic = (
-            name == "ss97_diagnostic" and field.fieldtype == "Text Editor"
-        )
-        if field.fieldtype != spec["fieldtype"] and not legacy_diagnostic:
+        legacy_types = {"ss97_diagnostic": "Text Editor", "ss97_resolved_by": "Link"}
+        if field.fieldtype not in {spec["fieldtype"], legacy_types.get(name)}:
 
             conflicts.append(name + ": type incompatible")
             continue
 
         if field.fieldtype == "Link":
 
-            if field.options != spec["options"]:
+            expected_link = "User" if name == "ss97_resolved_by" else spec["options"]
+            if field.options != expected_link:
                 conflicts.append(name + ": lien incompatible")
 
         if field.fieldtype == "Select":

@@ -71,3 +71,21 @@ class CockpitSchemaTests(unittest.TestCase):
         self.frappe.db.set_value.assert_not_called()
         self.frappe.db.updatedb.assert_not_called()
         self.frappe.get_doc.assert_not_called()
+
+    def test_actor_field_uses_text_for_new_sites_and_keeps_legacy_link(self):
+        actor = self.fields.pop("ss97_resolved_by")
+        self.frappe.get_doc.return_value.insert.side_effect = (
+            lambda: self.fields.update(ss97_resolved_by=actor)
+        )
+        self.schema.execute()
+        definition = self.frappe.get_doc.call_args.args[0]
+        self.assertEqual(definition["fieldtype"], "Small Text")
+        self.assertIsNone(definition["options"])
+
+        actor.fieldtype = "Link"
+        actor.options = "User"
+        self.assertEqual(self.schema.preflight()["conflicts"], [])
+        actor.options = "Contact"
+        self.assertEqual(
+            self.schema.preflight()["conflicts"], ["ss97_resolved_by: lien incompatible"]
+        )

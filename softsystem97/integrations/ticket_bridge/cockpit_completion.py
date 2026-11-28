@@ -26,7 +26,7 @@ FIELDS = {
     "ss97_actual_duration_min": ("Int", None, "0"),
     "ss97_resolved_on": ("Datetime", None, None),
     "ss97_closed_on": ("Datetime", None, None),
-    "ss97_resolved_by": ("Link", "User", None)
+    "ss97_resolved_by": ("Small Text", None, None)
 }
 
 
@@ -51,7 +51,13 @@ def install_schema():
 
         if field:
 
-            if field.fieldtype != kind:
+            legacy_diagnostic = name == "ss97_diagnostic" and field.fieldtype == "Text Editor"
+            legacy_actor = (
+                name == "ss97_resolved_by"
+                and field.fieldtype == "Link"
+                and field.options == "User"
+            )
+            if field.fieldtype != kind and not (legacy_diagnostic or legacy_actor):
                 frappe.throw("Champ incompatible : " + name)
 
             if options and field.options != options:
