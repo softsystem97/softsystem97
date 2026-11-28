@@ -225,12 +225,13 @@ FIELDS = [{'fieldname': 'ss97_accepted_on',
   'no_copy': 1}]
 
 
-def preflight():
+def preflight(*, upgrade_legacy=False):
 
     meta = frappe.get_meta("Issue")
 
     conflicts = []
     missing = []
+    upgrades = {}
 
     technician = meta.get_field("ss97_technician")
 
@@ -250,7 +251,10 @@ def preflight():
             missing.append(name)
             continue
 
-        if field.fieldtype != spec["fieldtype"]:
+        legacy_diagnostic = (
+            name == "ss97_diagnostic" and field.fieldtype == "Text Editor"
+        )
+        if field.fieldtype != spec["fieldtype"] and not legacy_diagnostic:
 
             conflicts.append(name + ": type incompatible")
             continue
@@ -273,23 +277,36 @@ def preflight():
             if not expected.issubset(existing):
                 conflicts.append(name + ": options incompatibles")
 
+        changes = {}
         if not field.read_only:
+            changes["read_only"] = 1
+        if name == "ss97_security_suspend" and str(field.default) != "1":
+            changes["default"] = "1"
+
+        if not changes:
+            continue
+        if upgrade_legacy:
+            custom_field = frappe.db.get_value(
+                "Custom Field", {"dt": "Issue", "fieldname": name}, "name"
+            )
+            if custom_field:
+                upgrades[custom_field] = changes
+                continue
+        if "read_only" in changes:
             conflicts.append(name + ": champ modifiable")
-
-        if name == "ss97_security_suspend":
-
-            if str(field.default) != "1":
-                conflicts.append(name + ": defaut non securise")
+        if "default" in changes:
+            conflicts.append(name + ": defaut non securise")
 
     return {
         "conflicts": conflicts,
-        "missing": missing
+        "missing": missing,
+        "upgrades": upgrades,
     }
 
 
 def execute():
 
-    result = preflight()
+    result = preflight(upgrade_legacy=True)
 
     if result["conflicts"]:
 
@@ -299,6 +316,11 @@ def execute():
         )
 
     missing = set(result["missing"])
+    upgrades = result["upgrades"]
+
+    # Keep the original column type and every stored Issue value.
+    for custom_field, changes in upgrades.items():
+        frappe.db.set_value("Custom Field", custom_field, changes)
 
     created = 0
 
@@ -332,6 +354,9 @@ def execute():
             frappe.throw(
                 "Colonne absente : " + spec["fieldname"]
             )
+
+    if any("default" in changes for changes in upgrades.values()):
+        frappe.db.updatedb("Issue")
 
     return {
         "created": created,
