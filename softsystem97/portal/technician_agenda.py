@@ -7,6 +7,8 @@ technician, ticket, customer, or arbitrary query to expand the result set.
 import frappe
 
 from .technician_access import my_technician_access
+from softsystem97.portal.issue_permissions import _approval_schema_ready
+from softsystem97.integrations.ticket_bridge import policy
 
 
 def _agenda_rows(user):
@@ -18,11 +20,16 @@ def _agenda_rows(user):
         "ss97_technician", "ss97_appointment_on", "subject", "status", "priority"
     )):
         return []
+    if not _approval_schema_ready():
+        return []
     return frappe.db.sql(
         """SELECT name, subject, status, priority, ss97_appointment_on AS starts_at
              FROM `tabIssue`
             WHERE ss97_technician = %s
               AND ss97_appointment_on IS NOT NULL
+              AND EXISTS (SELECT 1 """ + policy.approved_assignment_query() + """
+              AND t.reference_name = `tabIssue`.`name`
+              AND t.allocated_to = `tabIssue`.`ss97_technician`)
             ORDER BY ss97_appointment_on ASC, name ASC
             LIMIT 100""",
         (user,),

@@ -8,8 +8,30 @@ from frappe import _
 from softsystem97.portal.customer import resolve_customer_for_user
 
 
+
+def _specialized(user):
+    from softsystem97.technician_os.rules import TRACK_ROLES
+
+    config = frappe.conf.get("ss97_ticket_bridge") or {}
+
+    return (
+        config.get("multi_track_enabled") is True
+        and bool(set(frappe.get_roles(user)) & TRACK_ROLES)
+    )
+
+
+def _require_legacy_access(user):
+    if _specialized(user):
+        frappe.throw(
+            "Utilisez les notifications du pont SS97.",
+            frappe.PermissionError
+        )
+
+
 def get_permission_query_conditions(user: str | None = None) -> str:
 	user = user or frappe.session.user
+	if _specialized(user):
+		return "1=0"
 	if user == "Administrator" or "System Manager" in frappe.get_roles(user):
 		return ""
 	return "`tabSS97 Client Notification`.`for_user` = " + frappe.db.escape(user)
@@ -18,6 +40,8 @@ def get_permission_query_conditions(user: str | None = None) -> str:
 def has_permission(doc, ptype: str | None = "read", user: str | None = None) -> bool:
 	"""Restrict native document permissions to the recipient, not the producer."""
 	user = user or frappe.session.user
+	if _specialized(user):
+		return False
 	if user == "Administrator" or "System Manager" in frappe.get_roles(user):
 		return True
 	return user != "Guest" and doc.for_user == user and ptype in {None, "read", "write", "delete"}
@@ -61,6 +85,7 @@ def _base_filters(user: str) -> dict:
 @frappe.whitelist()
 def get_my_notifications(limit: int = 50, offset: int = 0, unread_only: int = 0) -> dict:
 	user = frappe.session.user
+	_require_legacy_access(user)
 	if not user or user == "Guest":
 		frappe.throw(_("Connexion requise."), frappe.PermissionError)
 
@@ -96,6 +121,7 @@ def get_my_notifications(limit: int = 50, offset: int = 0, unread_only: int = 0)
 @frappe.whitelist(methods=["POST"])
 def mark_read(name: str) -> dict:
 	user = frappe.session.user
+	_require_legacy_access(user)
 	if not user or user == "Guest":
 		frappe.throw(_("Connexion requise."), frappe.PermissionError)
 
@@ -120,6 +146,7 @@ def mark_read(name: str) -> dict:
 @frappe.whitelist(methods=["POST"])
 def mark_all_read() -> dict:
 	user = frappe.session.user
+	_require_legacy_access(user)
 	if not user or user == "Guest":
 		frappe.throw(_("Connexion requise."), frappe.PermissionError)
 
@@ -152,6 +179,7 @@ def mark_all_read() -> dict:
 @frappe.whitelist(methods=["POST"])
 def delete_notification(name: str) -> dict:
 	user = frappe.session.user
+	_require_legacy_access(user)
 	if not user or user == "Guest":
 		frappe.throw(_("Connexion requise."), frappe.PermissionError)
 

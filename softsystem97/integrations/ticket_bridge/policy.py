@@ -52,6 +52,35 @@ def settings():
     if not bridge_profile_gate.profile_flag_valid(role, config.get('profile_required')):
         frappe.throw('Pour N4, le profil CYBER actif est obligatoire ; configuration invalide.',
                      frappe.PermissionError)
+
+    if config.get("multi_track_enabled") is True:
+        from softsystem97.technician_os.rules import TRACK_ROLES
+        if config.get("profile_required") is not True:
+            frappe.throw("Profils obligatoires.",
+                         frappe.PermissionError)
+        if config.get("historical_integration") is not False:
+            frappe.throw("Compatibilite historique a verifier.",
+                         frappe.PermissionError)
+        for specialty_role in TRACK_ROLES:
+            if not frappe.db.exists("Role", {
+                "name": specialty_role, "disabled": 0
+            }):
+                frappe.throw("Role specialise indisponible.",
+                             frappe.PermissionError)
+
+    if config.get("multi_track_enabled") is True:
+        field = frappe.get_meta("Issue").get_field("ss97_required_track")
+        if (
+            not field
+            or field.fieldtype != "Select"
+            or set(filter(None, field.options.splitlines()))
+               != {"L2", "BANK", "CYBER"}
+            or not field.read_only
+        ):
+            frappe.throw(
+                "Classification obligatoire indisponible.",
+                frappe.PermissionError
+            )
     approval_meta = frappe.get_meta('SS97 Ticket Bridge Event')
     if not all(approval_meta.has_field(field) for field in ['assignment', 'technician', 'revoked']):
         frappe.throw('Migration des approbations requise.', frappe.PermissionError)
@@ -94,8 +123,56 @@ def technician(user=None):
     config = settings()
     user = active_user(user)
     roles = frappe.get_roles(user)
+
+    if config.get("multi_track_enabled") is True:
+        from softsystem97.technician_os.rules import TRACKS, TRACK_ROLES
+
+        selected = set(roles) & TRACK_ROLES
+
+        if len(selected) != 1:
+            frappe.throw("Role specialise exclusif requis.",
+                         frappe.PermissionError)
+
+        role = next(iter(selected))
+
+        if not frappe.db.exists("Role", {
+            "name": role, "disabled": 0
+        }):
+            frappe.throw("Role desactive.",
+                         frappe.PermissionError)
+
+        if not frappe.db.table_exists("SS97 Technician Profile"):
+            frappe.throw("Profil indisponible.",
+                         frappe.PermissionError)
+
+        profiles = frappe.get_all(
+            "SS97 Technician Profile",
+            filters={"candidate_user": user},
+            fields=["track", "state", "engagement"],
+            limit_page_length=2
+        )
+
+        if len(profiles) != 1:
+            frappe.throw("Profil unique requis.",
+                         frappe.PermissionError)
+
+        profile = profiles[0]
+
+        if (
+            profile.track not in TRACKS
+            or TRACKS[profile.track]["role"] != role
+            or profile.state != "ACTIVE"
+            or profile.engagement != "FREELANCE"
+        ):
+            frappe.throw("Habilitation invalide.",
+                         frappe.PermissionError)
+
+        return user
     if config['technician_role'] not in roles:
         frappe.throw('Accès technicien refusé.', frappe.PermissionError)
+    if config['technician_role'] == "SS97 Technicien N2":
+        from .n2_profile_access import enforce
+        enforce(user, roles)
     if config['technician_role'] == bridge_profile_gate.N4_ROLE:
         # The role alone is not a qualification.  Require the real
         # approved N4 profile at EVERY ticket access and assignment.
@@ -169,6 +246,23 @@ def approved_assignment_query():
         query += """ AND EXISTS (SELECT 1 FROM `tabIssue` historical_issue
             WHERE historical_issue.name = t.reference_name
               AND historical_issue.ss97_technician = t.allocated_to)"""
+
+    config = frappe.conf.get("ss97_ticket_bridge") or {}
+    if config.get("multi_track_enabled") is True:
+        if not frappe.get_meta("Issue").has_field("ss97_required_track"):
+            return query + " AND 1=0"
+
+        query += """ AND EXISTS (
+            SELECT 1 FROM `tabIssue` classified
+            INNER JOIN `tabSS97 Technician Profile` profile
+                ON profile.candidate_user = t.allocated_to
+            WHERE classified.name = t.reference_name
+                AND classified.ss97_required_track = profile.track
+                AND profile.state = 'ACTIVE'
+                AND profile.engagement = 'FREELANCE'
+                AND classified.ss97_required_track
+                    IN ('L2', 'BANK', 'CYBER')
+        )"""
     return query
 
 
@@ -213,3 +307,107 @@ def revoke_changed_assignment(doc, method=None):
                 or doc.reference_name != approval.issue or doc.allocated_to != approval.technician):
             # Scope is server-derived from the bound ToDo; this operation can only revoke.
             frappe.db.set_value(event_type, approval.name, 'revoked', 1, update_modified=False)
+
+
+def require_sensitive_work(ticket, operation):
+    from softsystem97.technician_os.rules import TRACKS
+
+    user = technician()
+    roles = set(frappe.get_roles(user))
+
+    sensitive = {
+        TRACKS["BANK"]["role"],
+        TRACKS["CYBER"]["role"]
+    }
+
+    if not roles.intersection(sensitive):
+        return
+
+    if operation != "comment":
+        frappe.throw(
+            "Operation sensible verrouillee.",
+            frappe.PermissionError
+        )
+
+    profiles = frappe.get_all(
+        "SS97 Technician Profile",
+        filters={
+            "candidate_user": user,
+            "state": "ACTIVE",
+            "engagement": "FREELANCE"
+        },
+        fields=["track"],
+        limit_page_length=2
+    )
+
+    if len(profiles) != 1:
+        frappe.throw(
+            "Habilitation sensible invalide.",
+            frappe.PermissionError
+        )
+
+    missions = frappe.get_all(
+        "SS97 Technician Mission",
+        filters={
+            "ticket_name": ticket.name,
+            "customer": ticket.customer,
+            "technician": user,
+            "track": profiles[0].track,
+            "state": "IN_PROGRESS"
+        },
+        fields=[
+            "approved_by",
+            "created_by_user",
+            "authorization_reference",
+            "accepted_at"
+        ],
+        limit_page_length=2
+    )
+
+    if len(missions) != 1:
+        frappe.throw(
+            "Mission sensible non autorisee.",
+            frappe.PermissionError
+        )
+
+    mission = missions[0]
+
+    if (
+        not mission.authorization_reference
+        or not mission.accepted_at
+        or not mission.approved_by
+        or mission.approved_by in (
+            user,
+            ticket.raised_by,
+            mission.created_by_user
+        )
+    ):
+        frappe.throw(
+            "Double approbation sensible requise.",
+            frappe.PermissionError
+        )
+
+
+def require_ticket_track(doc, user):
+    config = settings()
+
+    if config.get("multi_track_enabled") is not True:
+        return
+
+    from softsystem97.technician_os.rules import TRACKS
+
+    technician(user)
+
+    track = doc.get("ss97_required_track")
+
+    if track not in TRACKS:
+        frappe.throw(
+            "Ticket non classe.",
+            frappe.PermissionError
+        )
+
+    if TRACKS[track]["role"] not in frappe.get_roles(user):
+        frappe.throw(
+            "Specialite incompatible.",
+            frappe.PermissionError
+        )
