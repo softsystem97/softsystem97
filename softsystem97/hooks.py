@@ -27,7 +27,7 @@ web_include_js = [
     "/assets/softsystem97/js/ss97_human_experience.js?v=20261119-3",
     "/assets/softsystem97/js/ss97_client_journey.js?v=20261120-1",
     "/assets/softsystem97/js/password-visibility.js",
-    "/assets/softsystem97/js/ss97_recruitment_form.js?v=20261119-1",
+    "/assets/softsystem97/js/ss97_recruitment_form.js?v=20261129-1",
     # Explicit session check for the technician website, including Website Users.
     # Version the URL so the browser/CDN cannot reuse the old in-flight legacy
     # auth bridge after Frappe Cloud deploys a corrected app build.
