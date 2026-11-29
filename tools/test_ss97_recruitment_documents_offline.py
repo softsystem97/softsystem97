@@ -93,11 +93,12 @@ class RecruitmentDocumentsTests(unittest.TestCase):
         row = MagicMock(fieldname="technician_type", fieldtype="Select", options="", reqd=0)
         form = MagicMock(doc_type="Job Applicant", web_form_fields=[row])
         mock = MagicMock()
-        mock.db.exists.return_value = True
+        mock.db.get_value.return_value = MagicMock(value="Standard\nBanque")
+        mock.db.get_value.return_value.name = "Job Applicant-technician_type-options"
         mock.get_doc.return_value = form
         mock.get_all.side_effect = [
+            [MagicMock(name="Job Applicant-technician_type", options="Standard\nBanque", fieldtype="Select")],
             [MagicMock(name="SoftSystem97 - Postuler")],
-            [MagicMock(name="Job Applicant-technician_type", options="", fieldtype="Select")],
         ]
         with patch.dict(sys.modules, {"frappe": mock}):
             migration = importlib.import_module("softsystem97.patches.v1_0.ss97_recruitment_tracks")
@@ -105,7 +106,9 @@ class RecruitmentDocumentsTests(unittest.TestCase):
         self.assertEqual(row.options, TRACK_OPTIONS)
         self.assertEqual(row.reqd, 1)
         form.save.assert_called_once_with(ignore_permissions=True)
-        mock.db.set_value.assert_called_once()
+        expected_options = "\nStandard\nBanque\nN2\nN3\nN4"
+        self.assertEqual(mock.db.set_value.call_count, 2)
+        self.assertTrue(all(call.args[-1] == expected_options for call in mock.db.set_value.call_args_list))
 
 
 if __name__ == "__main__":
