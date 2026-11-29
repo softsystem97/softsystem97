@@ -14,6 +14,7 @@ import unicodedata
 
 TRACKS = ("N2", "N3", "N4")
 TRACK_OPTIONS = "\n".join(("", *TRACKS))
+LEGACY_TRACKS = {"Standard": "N2", "Banque": "N3"}
 MAX_ENCODED_FILE = 12 * 1024 * 1024
 FILE_RULES = {
     "cv_file": ("CV", frozenset({"pdf"})),
@@ -160,8 +161,11 @@ def validate_technician_application(doc, method=None):
     if (not form_name or
             frappe.db.get_value("Web Form", form_name, "route") != "ss97-job-apply"):
         return
-    if doc.get("technician_type") not in TRACKS:
+    selected_track = doc.get("technician_type")
+    track = LEGACY_TRACKS.get(selected_track, selected_track) if isinstance(selected_track, str) else None
+    if track not in TRACKS:
         frappe.throw("Choisissez un parcours : N2, N3 ou N4.")
+    doc.technician_type = track
     try:
         payload = frappe.form_dict.get("data")
         if not isinstance(payload, dict):

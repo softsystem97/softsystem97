@@ -5,6 +5,7 @@ import io
 import importlib
 import sys
 import unittest
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 from PIL import Image
@@ -13,6 +14,7 @@ from reportlab.pdfgen.canvas import Canvas
 from softsystem97.recruitment.validation import (
     TRACKS, TRACK_OPTIONS, check_upload_for_field,
     validate_embedded_uploads, detect_file_type,
+    validate_technician_application,
 )
 from softsystem97.technician_os.documents import check_document_content
 
@@ -40,6 +42,20 @@ class RecruitmentDocumentsTests(unittest.TestCase):
     def test_three_real_paths_and_placeholder(self):
         self.assertEqual(TRACKS, ("N2", "N3", "N4"))
         self.assertEqual(TRACK_OPTIONS, "\nN2\nN3\nN4")
+
+    def test_live_form_normalizes_legacy_choices(self):
+        frappe = MagicMock()
+        frappe.flags.in_web_form = True
+        frappe.form_dict = {"web_form": "SS97", "data": {}}
+        frappe.db.get_value.return_value = "ss97-job-apply"
+        with patch.dict(sys.modules, {"frappe": frappe}):
+            for selected, expected in (("Standard", "N2"), ("Banque", "N3"),
+                                       ("N2", "N2"), ("N3", "N3"), ("N4", "N4")):
+                with self.subTest(selected=selected):
+                    applicant = SimpleNamespace(get={"technician_type": selected}.get)
+                    validate_technician_application(applicant)
+                    self.assertEqual(applicant.technician_type, expected)
+        frappe.throw.assert_not_called()
 
     def test_real_cv_pdf_and_image_are_parsed(self):
         self.assertEqual(check_upload_for_field("cv_file", pdf("CURRICULUM VITAE")), "pdf")
