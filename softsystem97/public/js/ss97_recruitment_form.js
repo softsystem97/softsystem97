@@ -12,6 +12,12 @@
     diploma_file: "Diplôme ou attestation de compétence : PDF, JPG ou PNG, 8 Mo maximum.",
     id_document_file: "Identité : pièce officielle lisible, PDF, JPG ou PNG, 8 Mo maximum. Ne communiquez pas votre pièce dans un message public."
   };
+  var tracks = {
+    '': 'Choisir votre parcours',
+    N2: 'N2 — Informatique généraliste',
+    N3: 'N3 — Assistance bancaire',
+    N4: 'N4 — Cybersécurité'
+  };
 
   function addHelp(fieldname, message) {
     var field = document.querySelector('[data-fieldname="' + fieldname + '"]');
@@ -29,16 +35,18 @@
     if (!select.options.length) {
       // A cached copy of the old Web Form must remain usable. The Frappe
       // migration also repairs the authoritative Select metadata in the DB.
-      [['', 'Choisir votre parcours'], ['N2', 'N2 — Informatique généraliste'],
-        ['N3', 'N3 — Assistance bancaire'], ['N4', 'N4 — Cybersécurité']]
-        .forEach(function (item) {
+      Object.keys(tracks).forEach(function (value) {
           var option = document.createElement('option');
-          option.value = item[0];
-          option.textContent = item[1];
+          option.value = value;
           select.appendChild(option);
-        });
+      });
     }
-    addHelp('technician_type', 'Choisissez N2 (généraliste), N3 (banque) ou N4 (cybersécurité). La candidature ne donne pas accès aux interventions avant examen et validation humaine.');
+    Array.prototype.forEach.call(select.options, function (option) {
+      if (Object.prototype.hasOwnProperty.call(tracks, option.value)) {
+        option.textContent = tracks[option.value];
+      }
+    });
+    addHelp('technician_type', 'La candidature ne donne pas accès aux interventions avant examen et validation humaine.');
     Object.keys(notes).forEach(function (key) { addHelp(key, notes[key]); });
     addHelp('id_document_file', 'Le contrôle de format ne garantit pas l’authenticité de la pièce : un responsable doit la vérifier avant toute habilitation.');
     return true;

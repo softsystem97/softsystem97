@@ -6,10 +6,37 @@ field. It never creates applicants, grants roles, or approves documents.
 
 import frappe
 
-from softsystem97.recruitment.validation import TRACK_OPTIONS
+from softsystem97.recruitment.validation import TRACK_OPTIONS, TRACKS
+
+
+def applicant_options(existing):
+    # Keep previously stored choices valid when staff edit older applicants.
+    return "\n".join(dict.fromkeys(("", *((existing or "").splitlines()), *TRACKS)))
 
 
 def execute():
+    for row in frappe.get_all(
+        "Custom Field", filters={"dt": "Job Applicant", "fieldname": "technician_type"},
+        fields=["name", "options", "fieldtype"],
+    ):
+        if row.fieldtype == "Select":
+            options = applicant_options(row.options)
+            if row.options != options:
+                frappe.db.set_value("Custom Field", row.name, "options", options)
+
+    # A site customization can override the Custom Field's Select options.
+    override = frappe.db.get_value(
+        "Property Setter",
+        {"doc_type": "Job Applicant", "field_name": "technician_type", "property": "options"},
+        ["name", "value"],
+        as_dict=True,
+    )
+    if override:
+        options = applicant_options(override.value)
+        if override.value != options:
+            frappe.db.set_value("Property Setter", override.name, "value", options)
+    frappe.clear_cache(doctype="Job Applicant")
+
     # Preserve all other Web Forms and their operator-specific configurations.
     forms = frappe.get_all("Web Form", filters={"route": "ss97-job-apply"},
                            fields=["name"], limit_page_length=2)
@@ -28,14 +55,4 @@ def execute():
             if changed:
                 web_form.save(ignore_permissions=True)
 
-    # An empty Custom Field.options also causes Frappe form rendering to fall
-    # back to an empty select. Correct the metadata, not merely DOM content.
-    for row in frappe.get_all(
-        "Custom Field", filters={"dt": "Job Applicant", "fieldname": "technician_type"},
-        fields=["name", "options", "fieldtype"], limit_page_length=10,
-    ):
-        if row.fieldtype == "Select" and row.options != TRACK_OPTIONS:
-            frappe.db.set_value("Custom Field", row.name, "options", TRACK_OPTIONS)
-
-    frappe.clear_cache(doctype="Job Applicant")
     frappe.clear_cache(doctype="Web Form")
