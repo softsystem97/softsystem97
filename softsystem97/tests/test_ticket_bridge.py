@@ -7,6 +7,7 @@ from unittest.mock import patch
 import frappe
 
 from softsystem97.integrations.ticket_bridge import api, policy
+from softsystem97.remote import api as remote_api
 
 
 class TestTicketBridge(unittest.TestCase):
@@ -541,6 +542,41 @@ class TestTicketBridge(unittest.TestCase):
         frappe.set_user('Administrator')
         doc=frappe.get_doc('Issue',name);doc.status='Closed';doc.save()
         frappe.set_user(self.tech)
+
+    def test_remote_assistance_ticket_consent_and_revocation(self):
+        config = {"ss97_remote_assist": {"enabled": True},
+                  "encryption_key": frappe.generate_hash(length=48)}
+        with patch.dict(frappe.conf, config):
+            ticket = self.create()
+            name = ticket["name"]
+            self.assign(name)
+            frappe.set_user(self.tech)
+            invitation = remote_api.prepare_session(name)
+            session_id = invitation["session_id"]
+            code = invitation["join_code"]
+            self.assertEqual(invitation["state"], "CREATED")
+            self.assertFalse(invitation["engine_connected"])
+            history = remote_api.ticket_remote_history(name, "technician")["sessions"]
+            self.assertEqual([row["session_id"] for row in history], [session_id])
+            self.assertNotIn("join_code", history[0])
+
+            frappe.set_user(self.other)
+            with self.assertRaises(frappe.PermissionError):
+                remote_api.ticket_remote_history(name, "client")
+            frappe.set_user(self.client)
+            self.assertEqual(remote_api.join_session(code)["state"], "CLIENT_READY")
+            accepted = remote_api.decide_session(session_id, 1)
+            self.assertEqual(accepted["state"], "CLIENT_APPROVED")
+            self.assertFalse(accepted["engine_connected"])
+
+            self.close_test_ticket(name)
+            frappe.set_user(self.client)
+            self.assertEqual(remote_api.get_session(session_id, "client")["state"], "ENDED")
+            frappe.set_user("Administrator")
+            self.assertFalse(frappe.db.get_value(remote_api.SESSION, session_id, "code_digest"))
+            events = frappe.get_all(remote_api.EVENT, filters={"session": session_id},
+                                    pluck="event_type")
+            self.assertCountEqual(events, ["CREATED", "CLIENT_READY", "CLIENT_APPROVED", "ENDED"])
 
     def test_comment_retry_after_closure_keeps_receipt_and_checks_revocation(self):
         ticket = self.create()
