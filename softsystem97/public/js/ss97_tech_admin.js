@@ -85,6 +85,8 @@
       row.className = "mission";
       line(row, "strong", `${profile.candidate_user} — ${profile.track}`);
       line(row, "p", "État : " + profile.state);
+      if (profile.engagement === "EMPLOYEE") line(row, "p", "Parcours salarié");
+      if (profile.job_applicant) line(row, "p", "Candidature ERPNext " + profile.job_applicant);
       const button = document.createElement("button");
       button.textContent = "Sélectionner ce profil";
       button.type = "button";
@@ -265,6 +267,21 @@
     });
     status("Supervision chargée (maximum " + data.limit + " dossiers par catégorie).");
   }
+  $("admin-link-applicant-form").addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const input = $("admin-job-applicant");
+    const button = event.target.querySelector("button");
+    button.disabled = true;
+    try {
+      const profile = await api("link_job_applicant", {job_applicant: input.value.trim()}, true);
+      input.value = "";
+      $("admin-profile-id").value = profile.profile_id;
+      await refresh();
+      status("Candidature reliée au parcours CDD.");
+    } catch (error) {
+      status("Rattachement refusé. Vérifiez la référence ERPNext, la filière et le compte web du candidat.");
+    } finally {button.disabled = false;}
+  });
   $("admin-review-form").addEventListener("submit", async (event) => {
     event.preventDefault();
     if (!window.confirm("Confirmez-vous personnellement cette nouvelle étape de vérification ?")) return;

@@ -10,6 +10,8 @@ from uuid import uuid4
 import frappe
 from frappe.utils import now_datetime
 
+from softsystem97.recruitment.validation import LEGACY_TRACKS
+
 from .documents import (REQUIRED_DOCUMENTS, check_document_content,
                         check_private_upload, safe_private_file_url)
 from .notices import stage_notice, _mail_enabled
@@ -31,6 +33,7 @@ EXAM_ATTEMPT = "SS97 Technician Exam Attempt"
 SYSTEM_ROLE = "System Manager"
 CANDIDATE_ROLE = "Candidat SS97"
 SAFE_CANDIDATE_ROLES = frozenset({"All", "Guest", "Website User", CANDIDATE_ROLE})
+RECRUITMENT_TRACKS = {"N2": "L2", "N3": "BANK", "N4": "CYBER"}
 
 
 def _enabled():
@@ -188,28 +191,84 @@ def _authorized_ticket(mission, audience):
 
 
 @frappe.whitelist(methods=["POST"])
-def apply(track):
+def apply(track, engagement="FREELANCE"):
     """A signed-in website user selects one track; selection grants no role."""
     _enabled()
     user = _user()
-    if not _can_apply(user):
-        frappe.throw("Compte candidat SS97 distinct requis.", frappe.PermissionError)
+    if engagement not in ("FREELANCE", "EMPLOYEE"):
+        frappe.throw("Type de candidature invalide.", frappe.PermissionError)
     try:
         track_settings(track)
     except ValueError as exc:
         frappe.throw(str(exc), frappe.PermissionError)
     # Serialize competing POSTs and prevent duplicate applications.
-    if not frappe.db.sql("SELECT name FROM `tabUser` WHERE name=%s FOR UPDATE", (user,)):
-        frappe.throw("Candidat introuvable.", frappe.PermissionError)
+    _lock_candidate_account(user)
+    if not _can_apply(user):
+        frappe.throw("Compte candidat SS97 distinct requis.", frappe.PermissionError)
     if _profile_for_user(user):
         frappe.throw("Une candidature existe déjà pour ce compte.", frappe.PermissionError)
-    profile = frappe.get_doc({
+    return _profile_view(_create_candidate_profile(user, track, engagement, user))
+
+
+def _lock_candidate_account(user):
+    if not frappe.db.sql("SELECT name FROM `tabUser` WHERE name=%s FOR UPDATE", (user,)):
+        frappe.throw("Candidat introuvable.", frappe.PermissionError)
+
+
+def _create_candidate_profile(user, track, engagement, actor, job_applicant=None):
+    values = {
         "doctype": PROFILE, "profile_id": str(uuid4()),
         "candidate_user": user, "track": track, "state": "APPLIED",
-        "engagement": "FREELANCE", "applied_at": now_datetime(),
-    }).insert(ignore_permissions=True)
-    event_id = _log("PROFILE", profile.name, "APPLIED", user)
+        "engagement": engagement, "applied_at": now_datetime(),
+    }
+    if job_applicant:
+        values["job_applicant"] = job_applicant
+    profile = frappe.get_doc(values).insert(ignore_permissions=True)
+    event_id = _log("PROFILE", profile.name, "APPLIED", actor)
     stage_notice(profile, "APPLIED", event_id)
+    return profile
+
+
+@frappe.whitelist(methods=["POST"])
+def link_job_applicant(job_applicant):
+    """Continue a reviewed recruitment intake in TECH OS from the initial state."""
+    _enabled()
+    manager = _manager()
+    if not isinstance(job_applicant, str) or not 1 <= len(job_applicant.strip()) <= 140:
+        frappe.throw("Référence de candidature invalide.", frappe.PermissionError)
+    applicant = frappe.get_doc("Job Applicant", job_applicant.strip(), for_update=True)
+    applicant.check_permission("read")
+    if applicant.get("status") == "Rejected":
+        frappe.throw("Une candidature refusée ne peut pas être rattachée.", frappe.PermissionError)
+    selected_track = applicant.get("technician_type")
+    track = RECRUITMENT_TRACKS.get(LEGACY_TRACKS.get(selected_track, selected_track))
+    email = (applicant.get("email_id") or "").strip().lower()
+    if not track or not email:
+        frappe.throw("La candidature doit contenir une filière et un e-mail.", frappe.PermissionError)
+
+    user = frappe.db.get_value("User", {"email": email}, "name")
+    if not user or user == manager:
+        frappe.throw("Un compte candidat distinct est requis.", frappe.PermissionError)
+    _lock_candidate_account(user)
+    if (frappe.db.get_value("User", user, "email") != email
+            or not frappe.db.get_value("User", user, "enabled") or not _can_apply(user)):
+        frappe.throw("Compte web candidat actif requis.", frappe.PermissionError)
+
+    linked_profile = frappe.db.get_value(PROFILE, {"job_applicant": applicant.name}, "name")
+    profile = _profile_for_user(user, lock=True)
+    if linked_profile and (not profile or profile.name != linked_profile):
+        frappe.throw("Cette candidature est déjà rattachée à un autre compte.", frappe.PermissionError)
+    if not profile:
+        return _profile_view(_create_candidate_profile(user, track, "EMPLOYEE", manager, applicant.name))
+    if profile.track != track or profile.engagement != "EMPLOYEE":
+        frappe.throw("La filière ou le statut du profil existant diffère.", frappe.PermissionError)
+    if profile.get("job_applicant") == applicant.name:
+        return _profile_view(profile)
+    if profile.get("job_applicant") or profile.state != "APPLIED":
+        frappe.throw("Le profil existant ne peut pas recevoir ce rattachement.", frappe.PermissionError)
+    profile.job_applicant = applicant.name
+    profile.save(ignore_permissions=True)
+    _log("PROFILE", profile.name, "JOB_APPLICANT_LINKED", manager)
     return _profile_view(profile)
 
 
@@ -374,8 +433,13 @@ def review_profile(profile_id, state, evidence_reference=""):
     profile = _profile_by_id(profile_id, lock=True)
     if reviewer == profile.candidate_user:
         frappe.throw("Auto-validation interdite.", frappe.PermissionError)
-    if profile.engagement != "FREELANCE" or not next_profile_state(profile.state, state):
+    if not next_profile_state(profile.state, state):
         frappe.throw("Transition du dossier interdite.", frappe.PermissionError)
+    if profile.engagement != "FREELANCE" and (
+        profile.engagement != "EMPLOYEE"
+        or state not in {"IN_REVIEW", "EXAM_VALIDATED", "DOCUMENTS_VALIDATED", "REJECTED"}
+    ):
+        frappe.throw("La validation du CDD et l'habilitation salariée exigent le circuit RH.", frappe.PermissionError)
     if state == "EXAM_VALIDATED":
         if not frappe.db.table_exists(EXAM_ATTEMPT) or not frappe.db.exists(EXAM_ATTEMPT, {
             "candidate_user": profile.candidate_user, "track": profile.track, "state": "PASSED",
@@ -671,7 +735,7 @@ def get_admin_overview():
     _enabled()
     _manager()
     profiles = frappe.get_all(PROFILE, fields=["name", "candidate_user", "track", "state",
-                                              "engagement"], order_by="creation desc",
+                                              "engagement", "job_applicant"], order_by="creation desc",
                               limit_page_length=100)
     missions = frappe.get_all(MISSION, fields=["name", "ticket_name", "technician",
                                               "track", "state", "created_by_user",

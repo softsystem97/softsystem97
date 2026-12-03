@@ -18,7 +18,7 @@ MESSAGES = {
     "EXAM_FAILED": ("Examen — seuil non atteint", "Vous n'avez pas atteint le seuil de réussite à cet examen. Votre candidature n'est pas automatiquement rejetée. Consultez votre espace candidat ou contactez l'équipe de recrutement pour connaître les suites possibles."),
     "EXAM_EXPIRED": ("Examen — délai dépassé", "Le temps imparti pour votre examen est écoulé. Aucune habilitation n'est accordée. Consultez votre espace candidat pour connaître les étapes possibles."),
     "EXAM_VALIDATED": ("Examen de présélection validé", "Votre résultat technique a été vérifié. Le contrôle de vos justificatifs reste nécessaire."),
-    "DOCUMENTS_VALIDATED": ("Justificatifs vérifiés", "Vos justificatifs ont été contrôlés par notre équipe. Le contrat freelance reste à valider."),
+    "DOCUMENTS_VALIDATED": ("Justificatifs vérifiés", "Vos justificatifs ont été contrôlés par notre équipe. L'étape suivante concerne votre contrat."),
     "CONTRACT_SIGNED": ("Contrat freelance enregistré", "La vérification externe de votre contrat a été enregistrée. L'habilitation est encore soumise aux contrôles de sécurité."),
     "ACTIVE": ("Espace professionnel autorisé", "Votre habilitation est active. Connectez-vous à votre espace personnel pour consulter vos missions autorisées."),
     "SUSPENDED": ("Habilitation suspendue", "Votre accès professionnel est temporairement suspendu. Contactez Soft System 97."),
