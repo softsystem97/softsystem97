@@ -219,20 +219,25 @@
     $("tech-missions").hidden = !data.profile || data.profile.state !== "ACTIVE";
     if (!data.profile) {
       const select = $("tech-track");
-      select.replaceChildren();
+      const placeholder = document.createElement("option");
+      placeholder.value = "";
+      placeholder.textContent = "Choisir un niveau";
+      select.replaceChildren(placeholder);
       (data.tracks || []).forEach((track) => {
         const option = document.createElement("option");
         option.value = track.code;
         option.textContent = track.label;
         select.append(option);
       });
-      status("Vous pouvez déposer votre candidature freelance.");
+      status("Vous pouvez déposer votre candidature technicien.");
       return;
     }
     $("tech-track-label").textContent = data.profile.track_label;
     $("tech-profile-state").textContent = stateNames[data.profile.state] || "Contrôle en cours";
     $("tech-profile-help").textContent = data.profile.state === "ACTIVE"
       ? "Votre espace professionnel est limité à cette seule spécialité."
+      : data.profile.engagement === "EMPLOYEE" && data.profile.state === "DOCUMENTS_VALIDATED"
+        ? "Vos justificatifs sont vérifiés. Votre CDD de 30 jours est en attente du service RH."
       : "L'équipe SS97 vérifie les étapes nécessaires avant toute activation.";
     const universe = $("tech-universe-link");
     const urls = {L2: "/ss97-tech-n2", BANK: "/ss97-tech-banque", CYBER: "/ss97-tech-cyber"};
@@ -282,7 +287,10 @@
     event.preventDefault();
     const button = event.target.querySelector("button");
     button.disabled = true;
-    try {await api("apply", {track: $("tech-track").value}, true);await refresh();}
+    try {
+      await api("apply", {track: $("tech-track").value, engagement: "EMPLOYEE"}, true);
+      await refresh();
+    }
     catch (error) {status(error.message);}
     finally {button.disabled = false;}
   });
