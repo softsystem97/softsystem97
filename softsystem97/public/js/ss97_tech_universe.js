@@ -75,6 +75,8 @@
       } else if (mission.state === "ACCEPTED") {
         button(card, "Démarrer l'intervention", mission, "IN_PROGRESS");
       } else if (mission.state === "IN_PROGRESS") {
+        const assistance = textNode("a", "Ouvrir l’assistance à distance", card);
+        assistance.href = "/ss97-remote-assist?" + new URLSearchParams({ticket: mission.ticket_name});
         button(card, "Déposer mon compte rendu", mission, "REPORT_SUBMITTED");
       }
       container.append(card);

@@ -4,6 +4,14 @@
   const $ = id => document.getElementById('remote-' + id);
   if (!$('prepare')) return;
   const prefix = '/api/method/softsystem97.remote.api.';
+  const ticketFromMission = new URLSearchParams(window.location.search).get('ticket')?.trim();
+  const invitationStates = ['CREATED', 'CLIENT_READY', 'CLIENT_APPROVED'];
+  const terminalStates = ['DECLINED', 'ENDED', 'EXPIRED', 'ERROR'];
+  const labels = {
+    CREATED: 'Invitation préparée', CLIENT_READY: 'En attente de l’accord du client',
+    CLIENT_APPROVED: 'Accord du portail reçu', ACTIVE: 'Session en cours',
+    DECLINED: 'Refusée', ENDED: 'Terminée', EXPIRED: 'Expirée', ERROR: 'À vérifier',
+  };
   let current = null;
   let audience = 'client';
 
@@ -28,12 +36,19 @@
     finally { button.disabled = false; }
   };
   function showSession(session, asAudience) {
+    if (session.session_id !== current || asAudience !== 'technician' || session.state !== 'CREATED') {
+      $('code').textContent = '';
+      $('code-panel').hidden = true;
+    }
     current = session.session_id;
     audience = asAudience;
     $('status-panel').hidden = false;
+    const active = session.state === 'ACTIVE' && session.engine_connected === true;
+    const label = session.state === 'ACTIVE' && !active ? 'Connexion à confirmer' : labels[session.state];
     $('status').textContent = 'Ticket ' + session.ticket_name +
-      ' — état : ' + session.state + ' — expiration : ' + session.expires_at;
-    $('stop').hidden = ['DECLINED','ENDED','EXPIRED','ERROR'].includes(session.state);
+      ' — ' + (label || 'À vérifier') +
+      (invitationStates.includes(session.state) ? ' — invitation valable jusqu’au ' + session.expires_at : '');
+    $('stop').hidden = terminalStates.includes(session.state);
     $('client-session').hidden = asAudience !== 'client' || session.state !== 'CLIENT_READY';
     $('client-details').textContent = 'Technicien : ' + session.technician +
       ' — ticket : ' + session.ticket_name;
@@ -42,9 +57,9 @@
     event.preventDefault();
     act(event.submitter, async () => {
       const session = await call('prepare_session', { ticket_name: $('ticket').value.trim() }, true);
+      showSession(session, 'technician');
       $('code').textContent = session.join_code;
       $('code-panel').hidden = false;
-      showSession(session, 'technician');
       message('Session préparée. Aucun contrôle à distance n’est ouvert.');
     });
   };
@@ -80,4 +95,20 @@
       message('Demande terminée.');
     });
   };
+  if (ticketFromMission && ticketFromMission.length <= $('ticket').maxLength) {
+    $('ticket').value = ticketFromMission;
+    act($('prepare').querySelector('button'), async () => {
+      const {sessions} = await call('ticket_remote_history', {
+        ticket_name: ticketFromMission, audience: 'technician',
+      });
+      if (current) return;
+      const pending = sessions.find(session => invitationStates.includes(session.state) ||
+        session.state === 'ACTIVE');
+      if (!pending) return;
+      showSession(pending, 'technician');
+      if (pending.state === 'CREATED') {
+        message('Si vous n’avez plus le code, terminez cette demande puis créez une nouvelle invitation.');
+      }
+    });
+  }
 })();

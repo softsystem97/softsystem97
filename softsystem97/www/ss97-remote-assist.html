@@ -55,12 +55,13 @@
       <h2>Suivi de session</h2>
       <p id="remote-status"></p>
       <p>Le contrôle d'écran n'est pas encore actif dans cette version : l'intégration sécurisée à MeshCentral reste à valider.</p>
+      <p>Le dépôt des outils d’intervention est réservé à l’administration.</p>
       <button id="remote-refresh" class="secondary" type="button">Actualiser l'état</button>
       <button id="remote-stop" class="danger" type="button">Terminer la demande</button>
     </article>
   {% endif %}
 </main>
 {% if not is_guest %}
-<script src="/assets/softsystem97/js/remote_assist.js" defer></script>
+<script src="/assets/softsystem97/js/remote_assist.js?v=20261203-r1" defer></script>
 {% endif %}
 {% endblock %}
