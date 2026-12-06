@@ -38,9 +38,14 @@
 {% else %}
 <p id="tech-status" aria-live="polite" role="status">Chargement de votre espace privé…</p>
 <section id="tech-apply" class="panel" hidden>
-  <h2>Candidature freelance</h2>
-  <p>Votre choix de spécialité est soumis à examen et à une vérification humaine. Il ne donne aucun droit d'intervention.</p>
+  <h2>Candidature technicien</h2>
+  <p>Votre choix de spécialité est soumis à examen et à une vérification humaine.</p>
   <form id="tech-apply-form">
+    <label for="tech-engagement">Type de candidature</label>
+    <select id="tech-engagement" required>
+      <option value="FREELANCE">Indépendant</option>
+      <option value="EMPLOYEE">Salarié</option>
+    </select>
     <label for="tech-track">Votre spécialité</label>
     <select id="tech-track" required></select>
     <button type="submit">Déposer ma candidature</button>
@@ -55,7 +60,7 @@
 </section>
 <section id="tech-documents" class="panel" hidden>
   <h2>Mes justificatifs professionnels</h2>
-  <p>Déposez votre pièce d'identité et votre diplôme ou justificatif de compétence. PDF, JPG ou PNG, 8 Mo maximum par pièce. Les fichiers sont privés, consultables par le candidat et les responsables autorisés.</p>
+  <p>Déposez votre pièce d'identité et votre diplôme ou justificatif de compétence. Si votre diplôme est perdu, vous pouvez proposer une attestation de l'établissement ou une attestation professionnelle vérifiable. PDF, JPG ou PNG, 8 Mo maximum par pièce.</p>
   <p class="warning">Ne déposez jamais votre RIB, vos codes d'accès ou un mot de passe ici. Les justificatifs sont examinés par un responsable ; le dépôt ne vaut pas validation.</p>
   <div id="tech-document-list" aria-live="polite"></div>
   <form id="tech-document-form" enctype="multipart/form-data">
@@ -88,6 +93,7 @@
   <div id="tech-mission-list" aria-live="polite"></div>
 </section>
 {% endif %}
+{% include "templates/includes/ss97_legal_links.html" %}
 </main>
-{% if not is_guest %}<script src="/assets/softsystem97/js/ss97_tech_os.js?v=20261118-r4" defer></script>{% endif %}
+{% if not is_guest %}<script src="/assets/softsystem97/js/ss97_tech_os.js?v=20261206-r1" defer></script>{% endif %}
 {% endblock %}

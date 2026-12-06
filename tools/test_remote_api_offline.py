@@ -4,6 +4,7 @@ import importlib
 import sys
 import types
 import unittest
+from datetime import timedelta
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -75,11 +76,21 @@ class TestRemoteApiAuthorizations(unittest.TestCase):
     def test_successful_join_consumes_code_hash(self):
         session = SimpleNamespace(state="CREATED", code_digest="old-hash", name="s1",
                                   ticket_name="ISS-1", technician="tech@ss97.invalid",
-                                  expires_at="2026-11-17 11:00:00", consented_at=None,
+                                  expires_at=api.now_datetime() + timedelta(hours=1), consented_at=None,
                                   ended_at=None, save=lambda **kwargs: None)
         with patch.object(api, "_event"):
             api._transition(session, "CLIENT_READY", "client@a.invalid")
         self.assertIsNone(session.code_digest)
+        self.assertEqual(session.state, "CLIENT_READY")
+
+    def test_expired_invitation_is_not_resumable_before_cleanup(self):
+        session = SimpleNamespace(state="CLIENT_READY", name="s1", ticket_name="ISS-1",
+                                  technician="tech@ss97.invalid", consented_at=None, ended_at=None,
+                                  expires_at=api.now_datetime() - timedelta(seconds=1))
+        view = api._view(session)
+        self.assertEqual(view["state"], "EXPIRED")
+        self.assertFalse(view["engine_connected"])
+        self.assertNotIn("join_code", view)
         self.assertEqual(session.state, "CLIENT_READY")
 
 

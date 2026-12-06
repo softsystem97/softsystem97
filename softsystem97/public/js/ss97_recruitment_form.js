@@ -43,7 +43,8 @@
       var file = picker.files[0];
       if (!file) return;
       var extension = file.name.split('.').pop().toLowerCase();
-      if (!extensions.includes(extension) || !file.size || file.size > 8 * 1024 * 1024) {
+      if (!extensions.includes(extension) || /[,/\\]/.test(file.name) || file.name.length > 180 ||
+          !file.size || file.size > 8 * 1024 * 1024) {
         window.frappe.msgprint(notes[fieldname]);
         return;
       }
@@ -80,15 +81,14 @@
   function enhance() {
     var select = document.querySelector('select[data-fieldname="technician_type"]');
     if (!select) return false;
-    if (!select.options.length) {
-      // A cached copy of the old Web Form must remain usable. The Frappe
-      // migration also repairs the authoritative Select metadata in the DB.
-      Object.keys(tracks).forEach(function (value) {
-          var option = document.createElement('option');
-          option.value = value;
-          select.appendChild(option);
-      });
-    }
+    // Older cached forms can contain only the historical choices.
+    var existing = new Set(Array.from(select.options, function (option) { return option.value; }));
+    Object.keys(tracks).forEach(function (value) {
+      if (existing.has(value)) return;
+      var option = document.createElement('option');
+      option.value = value;
+      select.appendChild(option);
+    });
     Array.prototype.forEach.call(select.options, function (option) {
       if (Object.prototype.hasOwnProperty.call(tracks, option.value)) {
         option.textContent = tracks[option.value];

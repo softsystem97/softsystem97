@@ -1,5 +1,6 @@
 """Integration regressions. Run only on a disposable site with allow_tests enabled."""
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 import frappe
@@ -71,6 +72,24 @@ class TestAccess(unittest.TestCase):
                 self.assertFalse(frappe.has_permission(api.DOCTYPE, 'read'))
                 with self.assertRaises(frappe.PermissionError):
                     api.pending()
+
+    def test_job_applicant_file_is_written_only_to_private_storage(self):
+        if not frappe.db.exists("DocType", "Job Applicant"):
+            self.skipTest("Job Applicant is supplied by the recruitment app on this site")
+        suffix = frappe.generate_hash(length=12)
+        applicant = frappe.get_doc(dict(doctype="Job Applicant",
+            applicant_name="Local audit", email_id=f"applicant-{suffix}@example.invalid")).insert()
+        self.records.append((applicant.doctype, applicant.name))
+        uploaded = frappe.get_doc(dict(doctype="File", file_name=f"applicant-{suffix}.txt",
+            content=b"Synthetic test attachment", attached_to_doctype=applicant.doctype,
+            attached_to_name=applicant.name)).insert()
+        self.records.append((uploaded.doctype, uploaded.name))
+        self.assertEqual(uploaded.is_private, 1)
+        self.assertTrue(uploaded.file_url.startswith("/private/files/"))
+        self.assertEqual(uploaded.get_content(), b"Synthetic test attachment")
+        public_copy = Path(frappe.get_site_path("public", "files", uploaded.file_name))
+        self.assertFalse(public_copy.exists())
+        self.assertFalse(uploaded.has_permission("read", user="Guest"))
 
     def test_bridge_create_denied_without_doctype_permission(self):
         for user in [self.client, self.unprivileged, 'Guest']:

@@ -8,7 +8,7 @@ import sys
 import types
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from softsystem97.technician_os.training import COURSES, course_for_track
 
@@ -36,6 +36,84 @@ class TechnicianWorkflowV2Tests(unittest.TestCase):
     def test_training_unknown_track_fails_closed(self):
         with self.assertRaises(ValueError):
             course_for_track("N5")
+
+    def test_link_public_application_to_employee_profile(self):
+        fake_frappe = types.ModuleType("frappe")
+        fake_frappe.__path__ = []
+        fake_frappe.PermissionError = PermissionError
+        fake_frappe.throw = Mock(side_effect=lambda message, error: (_ for _ in ()).throw(error(message)))
+        fake_frappe.whitelist = lambda **_kw: lambda func: func
+        fake_utils = types.ModuleType("frappe.utils")
+        fake_utils.now_datetime = lambda: None
+        candidate = "candidate@example.test"
+        manager = "manager@example.test"
+        applicant = Mock(name="applicant")
+        applicant.name = "HR-APP-00001"
+        record = {"technician_type": "Standard", "email_id": candidate, "status": "Open"}
+        applicant.get.side_effect = record.get
+        fake_frappe.get_doc = Mock(return_value=applicant)
+        fake_frappe.get_roles = Mock(return_value=["All", "Website User"])
+        account = {"name": candidate, "email": candidate, "enabled": 1, "user_type": "Website User"}
+        fake_frappe.db = Mock()
+        def get_value(doctype, _selector, field, **kwargs):
+            if doctype != "User":
+                return None
+            if kwargs.get("as_dict"):
+                return types.SimpleNamespace(**{key: account[key] for key in field})
+            return account[field]
+
+        fake_frappe.db.get_value.side_effect = get_value
+        fake_frappe.db.sql.return_value = [(candidate,)]
+        with patch.dict(sys.modules, {"frappe": fake_frappe, "frappe.utils": fake_utils}):
+            module = importlib.import_module("softsystem97.technician_os.api")
+            try:
+                module._enabled = Mock()
+                module._manager = Mock(return_value=manager)
+                module._profile_for_user = Mock(return_value=None)
+                profile = types.SimpleNamespace(name="profile", track="L2", state="APPLIED",
+                                                engagement="EMPLOYEE")
+                module._create_candidate_profile = Mock(return_value=profile)
+                for selected, track in (("Standard", "L2"), ("N2", "L2"), ("Banque", "BANK"),
+                                        ("N3", "BANK"), ("N4", "CYBER")):
+                    with self.subTest(selected=selected):
+                        record["technician_type"] = selected
+                        profile.track = track
+                        self.assertEqual(module.link_job_applicant(applicant.name)["state"], "APPLIED")
+                        module._create_candidate_profile.assert_called_with(
+                            candidate, track, "EMPLOYEE", manager, applicant.name,
+                        )
+                applicant.check_permission.assert_called_with("read")
+                profile.get = lambda field: getattr(profile, field, None)
+                profile.save = Mock()
+                module._profile_for_user.return_value = profile
+                module._log = Mock()
+                module._create_candidate_profile.reset_mock()
+                self.assertEqual(module.link_job_applicant(applicant.name)["profile_id"], "profile")
+                self.assertEqual(profile.job_applicant, applicant.name)
+                self.assertEqual(module.link_job_applicant(applicant.name)["profile_id"], "profile")
+                profile.save.assert_called_once_with(ignore_permissions=True)
+                module._create_candidate_profile.assert_not_called()
+                for roles in (["All", "Website User", "Customer"], ["System Manager"]):
+                    fake_frappe.get_roles.return_value = roles
+                    with self.assertRaises(PermissionError):
+                        module.link_job_applicant(applicant.name)
+                fake_frappe.get_roles.return_value = ["All", "Website User"]
+                account["user_type"] = "System User"
+                with self.assertRaises(PermissionError):
+                    module.link_job_applicant(applicant.name)
+                account["user_type"] = "Website User"
+                record["status"] = "Rejected"
+                with self.assertRaises(PermissionError):
+                    module.link_job_applicant(applicant.name)
+                profile.state = "DOCUMENTS_VALIDATED"
+                profile.name = "p" * 36
+                module._profile_by_id = Mock(return_value=profile)
+                profile.candidate_user = candidate
+                with self.assertRaises(PermissionError):
+                    module.review_profile(profile.name, "CONTRACT_SIGNED", "signed-external")
+            finally:
+                sys.modules.pop("softsystem97.technician_os.api", None)
+                sys.modules.pop("softsystem97.technician_os.notices", None)
 
     def test_self_enrollment_rejects_clients_and_multiple_track_roles(self):
         fake_frappe = types.ModuleType("frappe")

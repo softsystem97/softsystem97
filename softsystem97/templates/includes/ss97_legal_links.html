@@ -1,0 +1,9 @@
+{% if ss97_legal_links %}
+<nav aria-label="Informations légales">
+  <ul>
+  {% for route, title in ss97_legal_links %}
+    <li><a href="/{{ route }}">{{ title }}</a></li>
+  {% endfor %}
+  </ul>
+</nav>
+{% endif %}

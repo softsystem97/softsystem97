@@ -119,7 +119,8 @@ def validate_embedded_uploads(form_data):
             # The comma preceding the data URL separates its actual filename.
             filename, dataurl = value.split(",", 1)
             if (not filename or len(filename) > 180
-                    or "/" in filename or "\\" in filename
+                    or any(char in filename for char in "/\\:")
+                    or any(ord(char) < 32 for char in filename)
                     or not dataurl.startswith("data:") or ";base64," not in dataurl):
                 raise ValueError(f"{label} : encodage non reconnu.")
             encoded = dataurl.partition(";base64,")[2]
@@ -173,3 +174,12 @@ def validate_technician_application(doc, method=None):
         validate_embedded_uploads(payload)
     except (ValueError, TypeError) as exc:
         frappe.throw(str(exc))
+        return
+
+    # Frappe inserts the applicant before saving embedded File records. Keep
+    # the live parent document so its assigned name is available at that point.
+    grant = frappe.flags.ss97_recruitment_upload
+    if not grant or grant[0] is not doc:
+        frappe.flags.ss97_recruitment_upload = (
+            doc, [payload[field] for field in FILE_RULES if payload.get(field)],
+        )

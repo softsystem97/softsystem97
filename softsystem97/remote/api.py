@@ -76,7 +76,7 @@ def _view(session):
     return {
         "session_id": session.name,
         "ticket_name": session.ticket_name,
-        "state": session.state,
+        "state": "EXPIRED" if _expired(session) else session.state,
         "technician": session.technician,
         "expires_at": str(session.expires_at),
         "consented_at": str(session.consented_at or ""),
