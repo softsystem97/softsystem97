@@ -47,9 +47,9 @@ def evaluate_technician_session(user, enabled, assigned_roles, disabled_roles=()
     }
 
 
-@frappe.whitelist(allow_guest=False)
+@frappe.whitelist(allow_guest=True, methods=["GET"])
 def my_technician_access():
-    """Return current-session status without looking up any other user's data."""
+    """Return the current session status, including a signed-out state for the login page."""
     user = frappe.session.user
     if not user or user == "Guest":
         return evaluate_technician_session("Guest", False, ())

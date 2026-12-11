@@ -14,7 +14,7 @@ SOURCE = Path(__file__).resolve().parents[1] / "softsystem97/portal/technician_a
 def load_endpoint(user="n2@example.invalid", enabled=1, roles=(), rows=None):
     frappe = types.ModuleType("frappe")
     frappe.session = types.SimpleNamespace(user=user)
-    frappe.whitelist = lambda **options: lambda func: func
+    frappe.whitelist = Mock(side_effect=lambda **options: lambda func: func)
     frappe.db = types.SimpleNamespace(get_value=Mock(side_effect=lambda _dt, _name, field: {
         "enabled": enabled, "full_name": "Technicien N2"
     }[field]))
@@ -88,8 +88,12 @@ class N2SessionReleaseTests(unittest.TestCase):
 
     def test_guest_denied_before_any_lookup(self):
         module, frappe = load_endpoint(user="Guest", roles=["SS97 Technician"])
-        self.assertFalse(module.my_technician_access()["authenticated"])
+        frappe.whitelist.assert_called_once_with(allow_guest=True, methods=["GET"])
+        self.assertEqual(module.my_technician_access(), {
+            "authenticated": False, "isTechnician": False, "isAdmin": False,
+        })
         frappe.db.get_value.assert_not_called()
+        frappe.get_roles.assert_not_called()
 
     def test_admin_only_is_not_automatically_a_technician(self):
         module, _ = load_endpoint(roles=["System Manager"])
