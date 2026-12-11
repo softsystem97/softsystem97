@@ -25,7 +25,7 @@ web_include_css = [
 ]
 web_include_js = [
     "/assets/softsystem97/js/ss97_human_experience.js?v=20261119-3",
-    "/assets/softsystem97/js/ss97_client_journey.js?v=20261120-1",
+    "/assets/softsystem97/js/ss97_client_journey.js?v=20261211-1",
     "/assets/softsystem97/js/password-visibility.js?v=20261211-1",
     "/assets/softsystem97/js/ss97_recruitment_form.js?v=20261206-1",
     # Explicit session check for the technician website, including Website Users.

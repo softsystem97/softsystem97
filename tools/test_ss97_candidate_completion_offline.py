@@ -92,12 +92,12 @@ class ClientFlowTests(unittest.TestCase):
     def test_assets_registered_on_website_only(self):
         hook = (ROOT / "softsystem97/hooks.py").read_text()
         self.assertIn('css/ss97_client_journey.css?v=20261120-1', hook)
-        self.assertIn('js/ss97_client_journey.js?v=20261120-1', hook)
+        self.assertIn('js/ss97_client_journey.js?v=20261211-1', hook)
 
     def test_existing_routes_are_used_not_recreated(self):
         js = (ROOT / "softsystem97/public/js/ss97_client_journey.js").read_text()
         for route in ('"/portail-client"', '"/ticket-libre"', '"/ouvrir-ticket/new"',
-                      '"/espace-client/dashboard"'):
+                      '"/espace-client/tickets"'):
             self.assertIn(route, js)
         self.assertNotIn("frappe.call", js)
         self.assertNotIn('method: "POST"', js)

@@ -3,6 +3,7 @@
   "use strict";
   var path = window.location.pathname.replace(/\/$/, "");
   if (!["/portail-client", "/ticket-libre", "/ouvrir-ticket/new"].includes(path)) return;
+  var ticketsPath = "/espace-client/tickets";
 
   var copies = {
     fr: {
@@ -96,6 +97,11 @@
     var root = document.querySelector(".ss97-m5");
     var hero = root && root.querySelector(":scope > .hero");
     if (!hero || root.querySelector(".ss97-client-journey")) return null;
+    // The existing Tickets card offers both creation and history. The list
+    // exposes both actions, while the public form can only create a ticket.
+    root.querySelectorAll('a[href="/ouvrir-ticket/new"]').forEach(function (item) {
+      if (item.querySelector("h4")) item.href = ticketsPath;
+    });
     var section = el("section", "ss97-client-journey", null);
     section.setAttribute("data-ss97-no-i18n", "1");
     var eyebrow = textNode("p", section); eyebrow.className = "ss97-journey-eyebrow";
@@ -103,7 +109,7 @@
     var intro = textNode("p", section); intro.className = "ss97-journey-intro";
     var buttons = el("div", "ss97-journey-actions", section);
     var create = link(buttons, "/ouvrir-ticket/new", "primary");
-    var follow = link(buttons, "/espace-client/dashboard", "secondary");
+    var follow = link(buttons, ticketsPath, "secondary");
     var account = link(buttons, "/connexion-client", "quiet");
     var stepsTitle = textNode("h3", section);
     var grid = el("div", "ss97-journey-grid", section);
