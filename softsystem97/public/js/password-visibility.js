@@ -5,6 +5,12 @@
 
   const processed = new WeakSet();
   let generatedId = 0;
+  const resetLinkLabels = {
+    fr: "Demander un nouveau lien de réinitialisation",
+    en: "Request a new password reset link",
+    es: "Solicitar un nuevo enlace de restablecimiento",
+    ht: "Mande yon nouvo lyen pou chanje modpas la",
+  };
 
   function hasExistingToggle(field) {
     if (!field.id) return false;
@@ -18,6 +24,7 @@
     if (field.closest("[data-ss97-password-toggle='off']") || hasExistingToggle(field)) return;
 
     if (!field.id) field.id = "ss97-password-input-" + (++generatedId);
+    const nativeToggle = field.nextElementSibling;
     const button = document.createElement("button");
     button.type = "button";
     button.className = "ss97-password-visibility";
@@ -26,6 +33,12 @@
     button.setAttribute("aria-controls", field.id);
     button.setAttribute("aria-pressed", "false");
     field.insertAdjacentElement("afterend", button);
+
+    // Frappe's SVG eye and the SS97 button must not both control the field.
+    if (nativeToggle?.matches(".toggle-password[toggle]") &&
+        nativeToggle.getAttribute("toggle") === "#" + field.id) {
+      nativeToggle.setAttribute("data-ss97-password-toggle-replaced", "");
+    }
 
     let timeout;
     function hide() {
@@ -66,6 +79,23 @@
 
   function start() {
     scan(document);
+    const recovery = document.querySelector(".for-reset-password .sign-up-message");
+    if (recovery) {
+      const link = document.createElement("a");
+      link.href = "/login#forgot";
+      link.className = "text-p-sm-semibold text-ink-gray-6";
+      const row = document.createElement("p");
+      row.appendChild(link);
+      recovery.before(row);
+      const updateLabel = () => {
+        const language = document.documentElement.lang.toLowerCase().split("-")[0];
+        link.textContent = resetLinkLabels[language] || resetLinkLabels.en;
+      };
+      updateLabel();
+      new MutationObserver(updateLabel).observe(document.documentElement, {
+        attributes: true, attributeFilter: ["lang"],
+      });
+    }
     const observer = new MutationObserver((mutations) => {
       mutations.forEach((mutation) => mutation.addedNodes.forEach(scan));
     });

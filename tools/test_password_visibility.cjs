@@ -30,10 +30,22 @@ class Element {
 
 const password = new Element('password');
 password.value = 'Fictional test value, not a credential';
+password.id = 'new_password';
+const nativeToggle = new Element('svg');
+nativeToggle.matches = (selector) => selector === '.toggle-password[toggle]';
+nativeToggle.setAttribute('toggle', '#new_password');
+password.nextElementSibling = nativeToggle;
+const recovery = {
+  before(row) { this.row = row; },
+};
 let timerCallback;
 const document = {
   readyState: 'complete', nodeType: 9, hidden: false, body: {}, events: {},
-  createElement: () => new Element('button'),
+  documentElement: { lang: 'fr' },
+  createElement: (type) => Object.assign(new Element(type), {
+    appendChild(child) { this.child = child; },
+  }),
+  querySelector: (selector) => selector === '.for-reset-password .sign-up-message' ? recovery : null,
   querySelectorAll: (selector) => selector === "input[type='password']" ? [password] : [],
   addEventListener(name, fn) { this.events[name] = fn; },
 };
@@ -47,6 +59,9 @@ vm.runInNewContext(script, context);
 
 const button = password.button;
 assert.ok(button, 'revealing button should be created');
+assert.equal(nativeToggle.getAttribute('data-ss97-password-toggle-replaced'), '');
+assert.equal(recovery.row.child.href, '/login#forgot');
+assert.equal(recovery.row.child.textContent, 'Demander un nouveau lien de réinitialisation');
 assert.equal(password.type, 'password', 'initial input must stay masked');
 assert.equal(button.getAttribute('aria-pressed'), 'false');
 button.events.click();

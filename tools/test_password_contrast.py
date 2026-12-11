@@ -16,7 +16,7 @@ class TestPasswordContrast(unittest.TestCase):
         from softsystem97 import hooks
 
         sheet = "/assets/softsystem97/css/password-contrast.css"
-        self.assertIn(sheet, hooks.web_include_css)
+        self.assertIn(sheet, [url.split("?")[0] for url in hooks.web_include_css])
         self.assertIn(sheet, hooks.app_include_css)
         self.assertIn(
             "/assets/softsystem97/css/portal-contrast.css", hooks.web_include_css
@@ -25,7 +25,8 @@ class TestPasswordContrast(unittest.TestCase):
             "/assets/softsystem97/css/portal-contrast.css", hooks.app_include_css
         )
         self.assertIn(
-            "/assets/softsystem97/js/password-visibility.js", hooks.web_include_js
+            "/assets/softsystem97/js/password-visibility.js",
+            [url.split("?")[0] for url in hooks.web_include_js],
         )
 
     def test_password_foreground_and_background_always_paired(self):
@@ -36,6 +37,10 @@ class TestPasswordContrast(unittest.TestCase):
         self.assertIn("color: #142b3e !important", css)
         self.assertIn("-webkit-text-fill-color: #142b3e !important", css)
         self.assertIn(":-webkit-autofill", css)
+
+    def test_language_picker_is_inline_on_authentication_forms(self):
+        css = (ROOT / "softsystem97/public/css/password-contrast.css").read_text()
+        self.assertRegex(css, r"body:has\(\.for-login, #reset-password\) #ss97-lang-float \{\s*position: static")
 
     def test_portal_contrast_covers_login_fields_and_low_contrast_buttons(self):
         css = (ROOT / "softsystem97/public/css/portal-contrast.css").read_text()

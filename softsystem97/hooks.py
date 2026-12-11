@@ -19,14 +19,14 @@ after_install = "softsystem97.patches.v1_0.stripe_accounting.execute"
 web_include_css = [
     "/assets/softsystem97/css/ss97_human_experience.css?v=20261119-2",
     "/assets/softsystem97/css/ss97_client_journey.css?v=20261120-1",
-    "/assets/softsystem97/css/password-contrast.css",
+    "/assets/softsystem97/css/password-contrast.css?v=20261211-1",
     "/assets/softsystem97/css/portal-contrast.css",
     "/assets/softsystem97/css/technician_scroll.css?v=20261119-tech-scroll-1",
 ]
 web_include_js = [
     "/assets/softsystem97/js/ss97_human_experience.js?v=20261119-3",
     "/assets/softsystem97/js/ss97_client_journey.js?v=20261120-1",
-    "/assets/softsystem97/js/password-visibility.js",
+    "/assets/softsystem97/js/password-visibility.js?v=20261211-1",
     "/assets/softsystem97/js/ss97_recruitment_form.js?v=20261206-1",
     # Explicit session check for the technician website, including Website Users.
     # Version the URL so the browser/CDN cannot reuse the old in-flight legacy
