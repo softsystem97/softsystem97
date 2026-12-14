@@ -155,6 +155,10 @@ def validate_training(student_user, track, evidence):
     doc = _invoice(student_user, track, row.sales_invoice, row.price_minor, lock=True)
     if _paid(doc) is not True:
         frappe.throw("Règlement non confirmé.", frappe.PermissionError)
+    from .learning import completion_verified
+    language = frappe.db.get_value(DOCTYPE, row.name, "preferred_language")
+    if not completion_verified(row, language):
+        frappe.throw("Toutes les leçons de la formation doivent être validées.", frappe.ValidationError)
     if frappe.db.get_value(DOCTYPE, row.name, "validated_on"):
         frappe.throw("Formation déjà validée.", frappe.ValidationError)
     frappe.db.set_value(DOCTYPE, row.name, {"validation_evidence": evidence.strip(),
