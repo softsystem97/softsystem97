@@ -7,7 +7,8 @@
   const profile = $("academy-student-profile");
   const lang = $("academy-lang");
   const status = $("academy-enrollment-status");
-  const endpoint = "softsystem97.softsystem97.doctype.ss97_academy_enrollment.ss97_academy_enrollment.";
+  const prefix = "softsystem97.softsystem97.doctype.ss97_academy_enrollment.";
+  const endpoint = prefix + "ss97_academy_enrollment.";
   let tracks = [];
   let rows = [];
   let ready = false, busy = false;
@@ -23,7 +24,7 @@
       if (!window.frappe || typeof frappe.call !== "function") {
         reject(Error("Service d'inscription indisponible.")); return;
       }
-      frappe.call({method: endpoint + method, args, type,
+      frappe.call({method: method.startsWith("billing.") ? prefix + method : endpoint + method, args, type,
         callback: r => r.exc || !r.message ? reject(Error("Inscription non confirmée.")) : resolve(r.message),
         error: () => reject(Error("Opération indisponible. Réessayez ou contactez SS97."))});
     });
@@ -42,6 +43,19 @@
         link.href = "/login?redirect-to=%2Fss97-academy";
       } else if (row) {
         node("p", "Demande enregistrée : " + stateLabel(row.state), card);
+        if (row.validated_on) node("p", "Formation validée : " + row.validated_on, card);
+        if (course.checkout_enabled && row.sales_invoice && row.state === "PENDING_PAYMENT") {
+          const pay = node("button", "Payer avec Stripe", card);
+          pay.type = "button"; pay.disabled = busy || !ready;
+          pay.onclick = () => payCourse(code);
+        }
+        if (course.checkout_enabled && row.sales_invoice && ["PENDING_PAYMENT", "ACTIVE"].includes(row.state)) {
+          const check = node("button", "Vérifier mon paiement", card);
+          check.type = "button"; check.disabled = busy || !ready;
+          check.onclick = () => checkPayment(code);
+        }
+        if (!course.checkout_enabled) node("p", "Commercialisation en préparation.", card);
+        else if (!row.sales_invoice) node("p", "Facture en cours de préparation.", card);
       } else {
         const b = node("button", "Demander mon inscription", card);
         b.type = "button";
@@ -82,6 +96,28 @@
       if (row.track !== track) throw Error("Inscription non confirmée.");
       rows = rows.filter(r => r.track !== track).concat([row]);
       say("Demande enregistrée. Aucun paiement effectué ni accès payant débloqué.");
+    } catch (error) { say(error.message); }
+    finally { busy = false; render(); }
+  }
+  async function payCourse(track) {
+    if (busy || !ready) return;
+    busy = true; render();
+    try {
+      const result = await rpc("billing.checkout", {track}, "POST");
+      const target = new URL(result.checkout_url);
+      if (target.protocol !== "https:" || target.hostname !== "checkout.stripe.com" || target.username || target.password) throw Error("Adresse Stripe non confirmée.");
+      window.location.assign(target.href);
+    } catch (error) { say(error.message); }
+    finally { busy = false; render(); }
+  }
+  async function checkPayment(track) {
+    if (busy || !ready) return;
+    busy = true; render();
+    try {
+      const result = await rpc("billing.refresh_payment", {track}, "POST");
+      if (result.track !== track) throw Error("Inscription non confirmée.");
+      say(result.access === true ? "Paiement vérifié. Inscription active." : "Accès non confirmé.");
+      await load();
     } catch (error) { say(error.message); }
     finally { busy = false; render(); }
   }
