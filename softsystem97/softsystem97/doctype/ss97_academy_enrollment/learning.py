@@ -73,6 +73,8 @@ def submit_lesson(track, lesson_id, answer, language="fr"):
     require_course_access(track)
     lessons = _lessons(track, language)
     lesson = next((l for l in lessons if l["id"] == lesson_id), None)
+    if isinstance(answer, str) and answer in ("0", "1", "2", "3", "4", "5"):
+        answer = int(answer)
     if not lesson or type(answer) is not int or not 0 <= answer < len(lesson["options"]):
         frappe.throw("Réponse ou leçon invalide.", frappe.ValidationError)
     data, completed = _progress(row, language)
