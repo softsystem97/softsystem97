@@ -41,6 +41,7 @@ def embedded(content, kind="application/pdf", filename="document.pdf"):
 class RecruitmentDocumentsTests(unittest.TestCase):
     def test_candidate_edit_redirect_requires_open_form(self):
         frappe = MagicMock()
+        frappe.whitelist = lambda **kwargs: lambda fn: fn
         frappe.session.user = "candidate@example.test"
         frappe.db.get_value.return_value = 1
         frappe.get_all.return_value = ["SS97-TECH-123"]
