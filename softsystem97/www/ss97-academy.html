@@ -12,9 +12,25 @@
 <p>Formation préparatoire : neuf leçons introductives, exercices et examens de présélection. La réussite ne constitue pas une habilitation professionnelle.</p>
 <label for="academy-lang">Langue / Language / Idioma / Lang</label>
 <select id="academy-lang"><option value="fr">Français</option><option value="en">English</option><option value="es">Español</option><option value="ht">Kreyòl ayisyen</option></select>
+<article aria-labelledby="academy-student-title">
+<h2 id="academy-student-title">Espace apprenant</h2>
+<p id="academy-enrollment-status" role="status" aria-live="polite"></p>
+{% if is_guest %}
+<p>Créez un compte personnel SS97 ou connectez-vous à votre compte existant. Cette inscription ne donne aucun droit de technicien.</p>
+<a href="/login?redirect-to=%2Fss97-academy#signup">Créer mon compte</a> ·
+<a href="/login?redirect-to=%2Fss97-academy">Me connecter</a>
+{% else %}
+<p id="academy-student-profile"></p>
+<div id="academy-enrollments"></div>
+{% endif %}
+<h3>Catalogue des formations</h3>
+<p>Les tarifs et le paiement ne sont pas encore activés. Une demande d'inscription est sans engagement et ne débloque aucun cours payant.</p>
+<div id="academy-training-catalog"></div>
+</article>
+<h2>Leçons de découverte gratuites</h2>
 <div id="academy-lessons"></div>
 <article>
-<h2 id="academy-exam-title">Examens officiels SS97</h2>
+<h2 id="academy-exam-title">Examens de recrutement SS97 (candidats habilités)</h2>
 <p id="academy-status" role="status" aria-live="polite"></p>
 {% if is_guest %}
 <a href="/login?redirect-to=%2Fss97-academy">Connexion / Sign in / Iniciar sesión / Konekte</a>
@@ -32,4 +48,5 @@
 <a href="/ss97-remote-assist">Remote Assist</a></article>
 </main>
 <script src="/assets/softsystem97/js/ss97_academy.js?v=20261214-2" defer></script>
+<script src="/assets/softsystem97/js/ss97_academy_enrollment.js?v=20261214-1" defer></script>
 {% endblock %}
