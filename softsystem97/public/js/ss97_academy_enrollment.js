@@ -8,12 +8,7 @@
   const lang = $("academy-lang");
   const status = $("academy-enrollment-status");
   const endpoint = "softsystem97.softsystem97.doctype.ss97_academy_enrollment.ss97_academy_enrollment.";
-  const tracks = [
-    ["N2", "Informatique généraliste", "IT support", "Soporte informático", "Sipò enfòmatik"],
-    ["N3", "Informatique bancaire", "Banking IT", "Informática bancaria", "Enfòmatik bankè"],
-    ["N4", "Cybersécurité", "Cybersecurity", "Ciberseguridad", "Sekirite enfòmatik"]
-  ];
-  const languageCodes = ["fr", "en", "es", "ht"];
+  let tracks = [];
   let rows = [];
   let ready = false, busy = false;
   const say = message => { status.textContent = message; };
@@ -35,11 +30,12 @@
   }
   function render() {
     catalog.replaceChildren();
-    const index = Math.max(0, languageCodes.indexOf(lang.value));
-    for (const [code, ...titles] of tracks) {
+    const language = lang.value;
+    for (const course of tracks) {
+      const code = course.track;
       const card = node("article", "", catalog);
-      node("h4", code + " — " + titles[index], card);
-      node("p", "Tarif à définir · paiement non ouvert", card);
+      node("h4", code + " — " + (course.labels[language] || course.labels.fr), card);
+      node("p", course.price_eur == null ? "Tarif à définir · paiement non ouvert" : "Tarif : " + course.price_eur + " EUR", card);
       const row = rows.find(r => r.track === code);
       if (!root) {
         const link = node("a", "Créer un compte ou me connecter", card);
@@ -65,9 +61,12 @@
       SUSPENDED:"Suspendue", CANCELLED:"Annulée"})[state] || "À vérifier";
   }
   async function load() {
-    if (!root) return;
     ready = false; render();
     try {
+      const courses = await rpc("public_catalog");
+      if (!Array.isArray(courses) || !courses.every(c => c && c.track && c.labels)) throw Error("Catalogue indisponible.");
+      tracks = courses;
+      if (!root) return;
       const data = await rpc("my_profile");
       profile.textContent = "Mon profil : " + data.full_name;
       rows = data.enrollments;
@@ -88,6 +87,7 @@
   }
   lang.addEventListener("change", render);
   render();
-  if (root && window.frappe && typeof frappe.ready === "function") frappe.ready(load);
-  else if (root) window.addEventListener("load", load, {once:true});
+  if (window.frappe && typeof frappe.ready === "function") frappe.ready(load);
+  else if (document.readyState === "complete") load();
+  else window.addEventListener("load", load, {once:true});
 })();
