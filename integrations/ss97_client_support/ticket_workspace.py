@@ -470,7 +470,10 @@ def ticket_detail_body_and_js() -> tuple[str, str]:
     ['lnk-remote','lnk-site','lnk-rapport','lnk-sign','lnk-suivi'].forEach(function(id){
       var a=document.getElementById(id); if(!a) return;
       var base=a.getAttribute('href').split('?')[0];
-      a.href=base+'?name='+encodeURIComponent(name);
+      if(id==='lnk-remote'){
+        a.hidden=sessionUser()==='Guest';
+        a.href='/ss97-remote-assist?ticket='+encodeURIComponent(name)+'&audience='+(isTechOrAdmin()?'technician':'client');
+      }else a.href=base+'?name='+encodeURIComponent(name);
     });
   }
 
@@ -829,7 +832,7 @@ def ticket_detail_body_and_js() -> tuple[str, str]:
     if(!files.length){ done(true, 0); return; }
     var i=0, ok=0;
     function next(){
-      if(i>=files.length){ done(ok>0, ok); return; }
+      if(i>=files.length){ done(ok===files.length, ok, files.length); return; }
       var file=files[i++];
       var xhr=new XMLHttpRequest();
       var fd=new FormData();
@@ -840,12 +843,20 @@ def ticket_detail_body_and_js() -> tuple[str, str]:
       fd.append('docname', name);
       xhr.open('POST', '/api/method/upload_file');
       if(window.frappe&&frappe.csrf_token) xhr.setRequestHeader('X-Frappe-CSRF-Token', frappe.csrf_token);
+      xhr.timeout=60000;
       xhr.onload=function(){
-        if(xhr.status>=200 && xhr.status<300) ok++;
+        if(xhr.status>=200 && xhr.status<300){
+          try{
+            var response=JSON.parse(xhr.responseText||'{}');
+            var saved=response.message;
+            if(!response.exc && saved && saved.name && saved.file_url &&
+               (saved.is_private==null || Number(saved.is_private)===1)) ok++;
+          }catch(e){}
+        }
         next();
       };
-      xhr.onerror=function(){ next(); };
-      xhr.send(fd);
+      xhr.onerror=xhr.ontimeout=xhr.onabort=function(){ next(); };
+      try{ xhr.send(fd); }catch(e){ next(); }
     }
     next();
   }
@@ -859,8 +870,9 @@ def ticket_detail_body_and_js() -> tuple[str, str]:
     var btn=document.getElementById('btn-msg');
     if(_msgSending){ return; }
     if(!body && !(files&&files.length)){ st.className='msg err'; st.textContent='Écrivez un message ou ajoutez une pièce jointe.'; return; }
-    if(!name){ st.className='msg err'; st.textContent='Ticket manquant.'; return; }
+    if(!name || !DOC || DOC.name!==name || !canAccess(DOC)){ st.className='msg err'; st.textContent='Ticket inaccessible. Rechargez la page.'; return; }
     if(sessionUser()==='Guest' && !(TOKEN_ACCESS && followToken)){ st.className='msg err'; st.textContent='Connexion requise.'; return; }
+    if(sessionUser()==='Guest' && files&&files.length){ st.className='msg err'; st.textContent='Connectez-vous pour joindre des fichiers. Vous pouvez envoyer le texte seul.'; return; }
     if(!isTechOrAdmin() && ch.indexOf('Technicien→Administrateur')===0){
       st.className='msg err'; st.textContent='Canal réservé au personnel.'; return;
     }
@@ -871,7 +883,7 @@ def ticket_detail_body_and_js() -> tuple[str, str]:
       _msgSending=false;
       if(btn){ btn.disabled=false; btn.textContent='Envoyer'; }
     }
-    function finish(content){
+    function finish(content, uploadWarning){
       if(TOKEN_ACCESS && followToken && sessionUser()==='Guest'){
         var plain=String(content||'').replace(/^\[[^\]]+\]\s*/, '');
         frappe.call({
@@ -892,9 +904,13 @@ def ticket_detail_body_and_js() -> tuple[str, str]:
       frappe.call({
         method:isTechOrAdmin() ? 'frappe.client.insert' : 'ss97_client_ticket_api',
         args:isTechOrAdmin() ? { doc:{ doctype:'Comment', comment_type:'Comment', reference_doctype:'Issue', reference_name:name, content:content } } : {action:'comment',name:name,content:content},
-        callback:function(){
+        callback:function(r){
           unlock();
-          st.className='msg ok'; st.textContent='Votre message a été envoyé.';
+          if(!r || r.exc || !r.message || r.message.ok===false || r.message.success===false){
+            st.className='msg err'; st.textContent='Envoi non confirmé. Votre texte est conservé.'; return;
+          }
+          st.className=uploadWarning?'msg err':'msg ok';
+          st.textContent='Votre message a été envoyé.'+(uploadWarning?' '+uploadWarning:'');
           if(typeof frappe!=='undefined'&&frappe.call&&name){
             frappe.call({method:'ss97_ai_agent_dialogue_turn',args:{name:name},freeze:false,callback:function(){ loadDoc(); },error:function(){}});
           }
@@ -909,9 +925,12 @@ def ticket_detail_body_and_js() -> tuple[str, str]:
       });
     }
     if(files&&files.length){
-      uploadFiles(files, function(success, n){
-        var extra=success? ('\nPièces jointes téléversées: '+n) : '\n(Échec téléversement PJ — message texte conservé)';
-        finish('['+ch+'] '+body+extra);
+      uploadFiles(files, function(success, n, total){
+        var warning=success?'':(n+' fichier(s) sur '+total+' confirmé(s). Sélectionnez de nouveau uniquement les fichiers manquants.');
+        if(n>0) document.getElementById('msg-files').value='';
+        if(!body && n===0){ unlock(); st.className='msg err'; st.textContent='Aucune pièce jointe confirmée. Aucun message envoyé.'; return; }
+        var extra=n>0?('\nPièces jointes confirmées : '+n+'/'+total):'';
+        finish('['+ch+'] '+body+extra, warning);
       });
     } else {
       finish('['+ch+'] '+body);
@@ -1079,13 +1098,20 @@ def ticket_detail_body_and_js() -> tuple[str, str]:
     var st=document.getElementById('att-status');
     var files=document.getElementById('att-files').files;
     if(!files||!files.length){ st.className='msg err'; st.textContent='Choisissez un fichier.'; return; }
+    if(sessionUser()==='Guest' || !DOC || DOC.name!==name || !canAccess(DOC)){
+      st.className='msg err'; st.textContent='Connexion et accès au ticket requis.'; return;
+    }
+    var button=document.getElementById('btn-att');
+    if(button.disabled) return;
+    button.disabled=true;
     st.className='msg'; st.textContent='Téléversement…';
-    uploadFiles(files, function(ok,n){
+    uploadFiles(files, function(ok,n,total){
+      button.disabled=false;
       st.className=ok?'msg ok':'msg err';
-      st.textContent=ok? (n+' fichier(s) ajouté(s).') : 'Échec téléversement.';
-      document.getElementById('att-files').value='';
+      st.textContent=ok? (n+' fichier(s) confirmé(s).') : (n+' sur '+total+' confirmé(s). Réessayez uniquement les fichiers manquants.');
+      if(n>0) document.getElementById('att-files').value='';
       loadFiles();
-      if(ok){
+      if(n>0){
         frappe.call({
           method:'frappe.client.insert',
           args:{ doc:{ doctype:'Comment', comment_type:'Info', reference_doctype:'Issue', reference_name:name,
