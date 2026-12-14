@@ -26,6 +26,24 @@
     id_document_file: ['pdf', 'jpg', 'jpeg', 'png']
   };
 
+  var pendingReads = new Set();
+
+  function guardSubmission(form) {
+    if (!form || form.ss97AttachmentGuard || typeof form.save !== 'function') return;
+    ['save', 'validate_section'].forEach(function (method) {
+      var original = form[method];
+      if (typeof original !== 'function') return;
+      form[method] = function () {
+        if (pendingReads.size) {
+          window.frappe.msgprint('Lecture des justificatifs en cours. Attendez la fin avant de continuer.');
+          return false;
+        }
+        return original.apply(this, arguments);
+      };
+    });
+    form.ss97AttachmentGuard = true;
+  }
+
   function attachLocalFile(fieldname) {
     var form = window.frappe && window.frappe.web_form;
     var control = form && form.fields_dict && form.fields_dict[fieldname];
@@ -41,26 +59,41 @@
 
     picker.addEventListener('change', function () {
       var file = picker.files[0];
-      if (!file) return;
+      if (!file || pendingReads.has(control)) return;
       var extension = file.name.split('.').pop().toLowerCase();
       if (!extensions.includes(extension) || /[,/\\]/.test(file.name) || file.name.length > 180 ||
           !file.size || file.size > 8 * 1024 * 1024) {
         window.frappe.msgprint(notes[fieldname]);
         return;
       }
-      var reader = new FileReader();
-      reader.onload = function () {
-        // The Web Form saves embedded files after creating the applicant.
-        // The same request validates their contents and stores them privately.
-        control.set_value(file.name + ',' + reader.result);
-      };
-      reader.onerror = function () {
+      pendingReads.add(control);
+      function readFailed() {
+        pendingReads.delete(control);
         window.frappe.msgprint('Le fichier ne peut pas être lu. Sélectionnez-le de nouveau.');
-      };
-      reader.readAsDataURL(file);
+      }
+      try {
+        var reader = new FileReader();
+        reader.onload = function () {
+          // Wait for the Frappe control to actually store the embedded file.
+          Promise.resolve().then(function () {
+            return control.set_value(file.name + ',' + reader.result);
+          }).then(function () {
+            pendingReads.delete(control);
+          }, readFailed);
+        };
+        reader.onerror = readFailed;
+        reader.onabort = readFailed;
+        reader.readAsDataURL(file);
+      } catch (error) {
+        readFailed();
+      }
     });
 
     control.on_attach_click = function () {
+      if (pendingReads.has(control)) {
+        window.frappe.msgprint('Lecture du fichier en cours.');
+        return;
+      }
       picker.value = '';
       picker.click();
     };
@@ -80,8 +113,10 @@
 
   function enhance() {
     var select = document.querySelector('select[data-fieldname="technician_type"]');
-    if (!select) return false;
+    var form = window.frappe && window.frappe.web_form;
+    guardSubmission(form);
     // Older cached forms can contain only the historical choices.
+    if (select) {
     var existing = new Set(Array.from(select.options, function (option) { return option.value; }));
     Object.keys(tracks).forEach(function (value) {
       if (existing.has(value)) return;
@@ -94,10 +129,12 @@
         option.textContent = tracks[option.value];
       }
     });
+    }
     addHelp('technician_type', 'La candidature ne donne pas accès aux interventions avant examen et validation humaine.');
     Object.keys(notes).forEach(function (key) { addHelp(key, notes[key]); });
     addHelp('id_document_file', 'Le contrôle de format ne garantit pas l’authenticité de la pièce : un responsable doit la vérifier avant toute habilitation.');
-    return Object.keys(fileTypes).map(attachLocalFile).every(Boolean);
+    var attached = Object.keys(fileTypes).map(attachLocalFile);
+    return !!(form && form.ss97AttachmentGuard && select && attached.every(Boolean));
   }
 
   if (!enhance()) {
