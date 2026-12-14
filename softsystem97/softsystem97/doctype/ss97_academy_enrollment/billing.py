@@ -24,6 +24,12 @@ def _config(track):
             or not isinstance(course, dict) or course.get("ready") is not True
             or not isinstance(course.get("item_code"), str) or not course["item_code"]):
         frappe.throw("Formation commerciale non ouverte.", frappe.PermissionError)
+    # Do not open sales on a readiness flag alone: every advertised language
+    # must contain a valid private lesson plan before accepting a payment.
+    from .learning import _lessons
+    from .ss97_academy_enrollment import LANGUAGES
+    for language in LANGUAGES:
+        _lessons(track, language)
     return course
 
 
