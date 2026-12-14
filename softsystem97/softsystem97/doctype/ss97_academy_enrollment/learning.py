@@ -4,7 +4,8 @@ import json
 import frappe
 
 from .billing import require_course_access, _row
-from .ss97_academy_enrollment import DOCTYPE, LANGUAGES, _student
+from .ss97_academy_enrollment import DOCTYPE, LANGUAGES, _student, TRACKS
+from .curriculum_fr import LESSONS_FR
 
 
 def _lessons(track, language):
@@ -52,6 +53,15 @@ def _progress(row, language):
     except (ValueError, TypeError):
         frappe.throw("Progression à vérifier par SS97.", frappe.ValidationError)
     return data, set(completed)
+
+
+@frappe.whitelist(allow_guest=True, methods=["GET"])
+def public_preview(track):
+    """One free French introductory lesson, independent of paid-course access."""
+    if not isinstance(track, str) or track not in TRACKS or track not in LESSONS_FR:
+        frappe.throw("Formation inconnue.", frappe.ValidationError)
+    lesson = LESSONS_FR[track][0]
+    return {"track": track, "language": "fr", "title": lesson["title"], "body": lesson["body"]}
 
 
 @frappe.whitelist(methods=["GET"])
