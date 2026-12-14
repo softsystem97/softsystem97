@@ -13,6 +13,11 @@ TRACKS = {
 }
 
 
+# Public launch prices in EUR cents, distinct from technician compensation.
+# Checkout remains disabled until the commercial course and payment gate pass review.
+COURSE_PRICES_MINOR = {"N2": 14900, "N3": 29900, "N4": 49900}
+
+
 class SS97AcademyEnrollment(Document):
     pass
 
@@ -38,7 +43,7 @@ def enrollment_key(user, track):
 @frappe.whitelist(allow_guest=True, methods=["GET"])
 def public_catalog():
     return [{"track": code, "labels": dict(zip(("fr", "en", "es", "ht"), labels)),
-             "price_eur": None, "checkout_enabled": False}
+             "price_eur": COURSE_PRICES_MINOR[code] / 100, "checkout_enabled": False}
             for code, labels in TRACKS.items()]
 
 
