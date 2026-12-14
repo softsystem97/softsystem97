@@ -11,7 +11,12 @@
     "student_user",
     "track",
     "state",
-    "preferred_language"
+    "preferred_language",
+    "sales_invoice",
+    "price_minor",
+    "validation_evidence",
+    "validated_by",
+    "validated_on"
   ],
   "fields": [
     {
@@ -55,6 +60,39 @@
       "label": "Langue",
       "reqd": 1,
       "default": "fr",
+      "read_only": 1
+    },
+    {
+      "fieldname": "sales_invoice",
+      "fieldtype": "Link",
+      "options": "Sales Invoice",
+      "label": "Facture de formation",
+      "unique": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "price_minor",
+      "fieldtype": "Int",
+      "label": "Prix TTC en centimes EUR",
+      "read_only": 1
+    },
+    {
+      "fieldname": "validation_evidence",
+      "fieldtype": "Small Text",
+      "label": "Référence du dossier d'évaluation",
+      "read_only": 1
+    },
+    {
+      "fieldname": "validated_by",
+      "fieldtype": "Link",
+      "options": "User",
+      "label": "Validé par",
+      "read_only": 1
+    },
+    {
+      "fieldname": "validated_on",
+      "fieldtype": "Datetime",
+      "label": "Date de validation",
       "read_only": 1
     }
   ],
