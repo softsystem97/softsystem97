@@ -24,7 +24,7 @@
       if (!window.frappe || typeof frappe.call !== "function") {
         reject(Error("Service d'inscription indisponible.")); return;
       }
-      frappe.call({method: method.startsWith("billing.") ? prefix + method : endpoint + method, args, type,
+      frappe.call({method: /^(billing|learning)\./.test(method) ? prefix + method : endpoint + method, args, type,
         callback: r => r.exc || !r.message ? reject(Error("Inscription non confirmée.")) : resolve(r.message),
         error: () => reject(Error("Opération indisponible. Réessayez ou contactez SS97."))});
     });
@@ -53,6 +53,11 @@
           const check = node("button", "Vérifier mon paiement", card);
           check.type = "button"; check.disabled = busy || !ready;
           check.onclick = () => checkPayment(code);
+        }
+        if (row.state === "ACTIVE" && course.checkout_enabled) {
+          const open = node("button", "Accéder à ma formation", card);
+          open.type = "button"; open.disabled = busy || !ready;
+          open.onclick = () => openCourse(code);
         }
         if (!course.checkout_enabled) node("p", "Commercialisation en préparation.", card);
         else if (!row.sales_invoice) node("p", "Facture en cours de préparation.", card);
@@ -121,7 +126,48 @@
     } catch (error) { say(error.message); }
     finally { busy = false; render(); }
   }
-  lang.addEventListener("change", render);
+  async function openCourse(track) {
+    if (busy || !ready || !root) return;
+    const panel = $("academy-course-panel");
+    if (!panel) return;
+    busy = true; render(); panel.hidden = true; panel.replaceChildren();
+    try {
+      const language = lang.value;
+      const data = await rpc("learning.my_course", {track, language});
+      if (data.track !== track || !Array.isArray(data.lessons)) throw Error("Formation non confirmée.");
+      node("h2", "Ma formation", panel);
+      const close = node("button", "Fermer", panel);
+      close.type = "button"; close.onclick = () => { panel.hidden = true; panel.replaceChildren(); };
+      for (const lesson of data.lessons) {
+        const section = node("article", "", panel);
+        node("h3", lesson.title, section);
+        const body = node("p", lesson.body, section); body.style.whiteSpace = "pre-wrap";
+        node("p", lesson.completed ? "Leçon validée" : "À valider", section);
+        node("p", lesson.question, section);
+        const note = node("p", "", section); note.setAttribute("role", "status");
+        const buttons = lesson.options.map((option, answer) => {
+          const b = node("button", option, section); b.type = "button";
+          b.onclick = async () => {
+            if (busy) return;
+            busy = true; buttons.forEach(x => { x.disabled = true; });
+            try {
+              const result = await rpc("learning.submit_lesson", {track, lesson_id:lesson.id, answer, language}, "POST");
+              note.textContent = (result.correct ? "Bonne réponse. " : "Réessayez. ") + result.completed + " / " + result.total + " leçons validées.";
+              if (result.correct) section.querySelectorAll("p")[1].textContent = "Leçon validée";
+            } catch (error) { note.textContent = error.message; }
+            finally { busy = false; buttons.forEach(x => { x.disabled = false; }); }
+          };
+          return b;
+        });
+      }
+      panel.hidden = false; panel.scrollIntoView({block:"start"});
+    } catch (error) { say(error.message); }
+    finally { busy = false; render(); }
+  }
+  lang.addEventListener("change", () => {
+    const panel = $("academy-course-panel"); if (panel) { panel.hidden = true; panel.replaceChildren(); }
+    render();
+  });
   render();
   if (window.frappe && typeof frappe.ready === "function") frappe.ready(load);
   else if (document.readyState === "complete") load();
