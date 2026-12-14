@@ -16,7 +16,8 @@
     "price_minor",
     "validation_evidence",
     "validated_by",
-    "validated_on"
+    "validated_on",
+    "progress_json"
   ],
   "fields": [
     {
@@ -94,6 +95,13 @@
       "fieldtype": "Datetime",
       "label": "Date de validation",
       "read_only": 1
+    },
+    {
+      "fieldname": "progress_json",
+      "fieldtype": "Long Text",
+      "label": "Progression pédagogique (serveur)",
+      "read_only": 1,
+      "hidden": 1
     }
   ],
   "permissions": [
