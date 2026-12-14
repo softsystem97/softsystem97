@@ -139,6 +139,29 @@ def refresh_payment(track):
     return {"track": track, "state": state, "access": paid}
 
 
+@frappe.whitelist(methods=["POST"])
+def validate_training(student_user, track, evidence):
+    """Record a human review, not an automatic certificate or employment role."""
+    reviewer = frappe.session.user
+    if ("System Manager" not in frappe.get_roles(reviewer)
+            or reviewer == student_user):
+        frappe.throw("Validation par un responsable indépendant requise.", frappe.PermissionError)
+    if (not isinstance(evidence, str) or not 10 <= len(evidence.strip()) <= 500
+            or any(ord(c) < 32 for c in evidence)):
+        frappe.throw("Référence du dossier d'évaluation obligatoire.", frappe.ValidationError)
+    row = _row(student_user, track, lock=True)
+    if row.state != "ACTIVE" or not row.sales_invoice or not row.price_minor:
+        frappe.throw("Inscription active et réglée requise.", frappe.PermissionError)
+    doc = _invoice(student_user, track, row.sales_invoice, row.price_minor, lock=True)
+    if _paid(doc) is not True:
+        frappe.throw("Règlement non confirmé.", frappe.PermissionError)
+    if frappe.db.get_value(DOCTYPE, row.name, "validated_on"):
+        frappe.throw("Formation déjà validée.", frappe.ValidationError)
+    frappe.db.set_value(DOCTYPE, row.name, {"validation_evidence": evidence.strip(),
+        "validated_by": reviewer, "validated_on": frappe.utils.now_datetime()})
+    return {"validated": True, "track": track, "type": "internal_human_review"}
+
+
 def require_course_access(track):
     """Server-side gate: always recheck current payment and refund evidence."""
     user = _student()
