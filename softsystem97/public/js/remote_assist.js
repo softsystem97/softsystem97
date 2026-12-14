@@ -14,6 +14,10 @@
   };
   let current = null;
   let audience = 'client';
+  let busy = false;
+  let polling = false;
+  let currentState = null;
+  let revision = 0;
 
   function message(text) { $('message').textContent = text; }
   async function call(method, args, write = false) {
@@ -31,9 +35,11 @@
     return (await response.json()).message;
   }
   const act = async (button, fn) => {
+    if (busy || !button) return;
+    busy = true; revision++;
     button.disabled = true; message('');
     try { await fn(); } catch (error) { message(error.message); }
-    finally { button.disabled = false; }
+    finally { button.disabled = false; busy = false; }
   };
   function showSession(session, asAudience) {
     if (session.session_id !== current || asAudience !== 'technician' || session.state !== 'CREATED') {
@@ -41,6 +47,7 @@
       $('code-panel').hidden = true;
     }
     current = session.session_id;
+    currentState = session.state;
     audience = asAudience;
     $('status-panel').hidden = false;
     const active = session.state === 'ACTIVE' && session.engine_connected === true;
@@ -95,6 +102,29 @@
       message('Demande terminée.');
     });
   };
+  // Poll only the current authorized session. Never infer desktop consent.
+  async function refreshCurrent() {
+    if (!current || busy || polling || document.hidden || terminalStates.includes(currentState)) return;
+    const id = current, role = audience, version = revision;
+    polling = true;
+    try {
+      const data = await call('get_session', {session_id: id, audience: role});
+      if (!busy && revision === version && current === id && audience === role && data.session_id === id) {
+        showSession(data, role);
+      }
+    } catch (error) {
+      if (!busy && revision === version && current === id) {
+        $('code').textContent = '';
+        $('code-panel').hidden = true;
+        $('client-session').hidden = true;
+        $('status').textContent = 'État non confirmé — actualisation nécessaire.';
+        message(error.message);
+      }
+    } finally { polling = false; }
+  }
+  const refreshTimer = window.setInterval(refreshCurrent, 5000);
+  window.addEventListener('pagehide', () => window.clearInterval(refreshTimer), {once: true});
+  document.addEventListener('visibilitychange', refreshCurrent);
   if (ticketFromMission && ticketFromMission.length <= $('ticket').maxLength) {
     $('ticket').value = ticketFromMission;
     act($('prepare').querySelector('button'), async () => {
