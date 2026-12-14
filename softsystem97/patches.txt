@@ -7,3 +7,4 @@ softsystem97.patches.v1_0.ss97_specialty_roles
 softsystem97.patches.v1_0.ss97_recruitment_tracks
 softsystem97.patches.v1_0.n2_cockpit_schema
 softsystem97.patches.v1_0.ss97_recruitment_tracks # reconcile legacy applicant Select options
+softsystem97.patches.v1_0.ticket_libre_safe_redirect
