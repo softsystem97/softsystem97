@@ -6,16 +6,27 @@ from frappe.model.document import Document
 
 DOCTYPE = "SS97 Academy Enrollment"
 LANGUAGES = frozenset(("fr", "en", "es", "ht"))
+# Commercial course identifiers, never technician grades or permissions.
 TRACKS = {
-    "N2": ("Informatique généraliste", "IT support", "Soporte informático", "Sipò enfòmatik"),
-    "N3": ("Informatique bancaire", "Banking IT", "Informática bancaria", "Enfòmatik bankè"),
-    "N4": ("Cybersécurité", "Cybersecurity", "Ciberseguridad", "Sekirite enfòmatik"),
+    "CLAUDE_INIT": ("Claude — Initiation", "Claude — Beginner", "Claude — Iniciación", "Claude — Inisyasyon"),
+    "CLAUDE_PRO": ("Claude — Usage professionnel", "Claude — Professional", "Claude — Uso profesional", "Claude — Itilizasyon pwofesyonèl"),
+    "CHATGPT_INIT": ("ChatGPT — Initiation", "ChatGPT — Beginner", "ChatGPT — Iniciación", "ChatGPT — Inisyasyon"),
+    "CHATGPT_PRO": ("ChatGPT — Usage professionnel", "ChatGPT — Professional", "ChatGPT — Uso profesional", "ChatGPT — Itilizasyon pwofesyonèl"),
+    "NUMERIQUE_INIT": ("Informatique pour débutants", "Computer basics", "Informática para principiantes", "Enfòmatik pou debutan"),
+    "EXCEL_BUREAUTIQUE": ("Excel et bureautique", "Excel and office skills", "Excel y ofimática", "Excel ak zouti biwo"),
+    "IA_AVANCEE": ("Intelligence artificielle avancée", "Advanced AI", "Inteligencia artificial avanzada", "Entèlijans atifisyèl avanse"),
+    "CYBER_FORMATION": ("Formation en cybersécurité", "Cybersecurity training", "Formación en ciberseguridad", "Fòmasyon sekirite enfòmatik"),
 }
-
-
-# Public launch prices in EUR cents, distinct from technician compensation.
-# Checkout remains disabled until the commercial course and payment gate pass review.
-COURSE_PRICES_MINOR = {"N2": 14900, "N3": 29900, "N4": 49900}
+COURSE_PRICES_MINOR = {
+    "CLAUDE_INIT": 4900,
+    "CLAUDE_PRO": 9900,
+    "CHATGPT_INIT": 4900,
+    "CHATGPT_PRO": 9900,
+    "NUMERIQUE_INIT": 5900,
+    "EXCEL_BUREAUTIQUE": 8900,
+    "IA_AVANCEE": 19900,
+    "CYBER_FORMATION": 24900,
+}
 
 
 class SS97AcademyEnrollment(Document):
@@ -61,9 +72,9 @@ def my_profile():
     user = _student()
     _require_schema()
     return {"full_name": frappe.db.get_value("User", user, "full_name") or "",
-            "enrollments": frappe.get_all(DOCTYPE, filters={"student_user": user},
+            "enrollments": frappe.get_all(DOCTYPE, filters={"student_user": user, "track": ["in", list(TRACKS)]},
                 fields=["track", "state", "preferred_language", "sales_invoice", "validated_on"],
-                order_by="creation asc", limit_page_length=3)}
+                order_by="creation asc", limit_page_length=len(TRACKS))}
 
 
 @frappe.whitelist(methods=["POST"])
