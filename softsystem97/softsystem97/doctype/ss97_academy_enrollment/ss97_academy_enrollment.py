@@ -35,6 +35,7 @@ def enrollment_key(user, track):
     return hashlib.sha256((user + "\x00" + track).encode("utf-8")).hexdigest()
 
 
+@frappe.whitelist(allow_guest=True, methods=["GET"])
 def public_catalog():
     return [{"track": code, "labels": dict(zip(("fr", "en", "es", "ht"), labels)),
              "price_eur": None, "checkout_enabled": False}
