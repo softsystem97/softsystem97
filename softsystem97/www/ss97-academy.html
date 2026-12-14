@@ -27,6 +27,9 @@
 <p>Tarifs de lancement affichés. Les inscriptions sont sans engagement jusqu’à l’ouverture des paiements et des cours correspondants.</p>
 <div id="academy-training-catalog"></div>
 </article>
+{% if not is_guest %}
+<section id="academy-course-panel" hidden aria-label="Ma formation"></section>
+{% endif %}
 </main>
-<script src="/assets/softsystem97/js/ss97_academy_enrollment.js?v=20261214-3" defer></script>
+<script src="/assets/softsystem97/js/ss97_academy_enrollment.js?v=20261214-4" defer></script>
 {% endblock %}
