@@ -37,6 +37,22 @@
       const card = node("article", "", catalog);
       node("h4", code + " — " + (course.labels[language] || course.labels.fr), card);
       node("p", course.price_eur == null ? "Tarif à définir · paiement non ouvert" : "Tarif : " + course.price_eur + " EUR", card);
+      const preview = node("button", "Découvrir la formation (FR)", card);
+      preview.type = "button";
+      const previewPanel = node("div", "", card); previewPanel.hidden = true;
+      preview.onclick = async () => {
+        if (!previewPanel.hidden) { previewPanel.hidden = true; previewPanel.replaceChildren(); return; }
+        preview.disabled = true;
+        try {
+          const result = await rpc("learning.public_preview", {track:code});
+          if (result.track !== code) throw Error("Aperçu indisponible.");
+          previewPanel.replaceChildren();
+          node("h5", result.title, previewPanel);
+          node("p", result.body, previewPanel);
+          previewPanel.hidden = false;
+        } catch (error) { say(error.message); }
+        finally { preview.disabled = false; }
+      };
       const row = rows.find(r => r.track === code);
       if (!root) {
         const link = node("a", "Créer un compte ou me connecter", card);
