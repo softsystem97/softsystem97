@@ -39,6 +39,28 @@ def embedded(content, kind="application/pdf", filename="document.pdf"):
 
 
 class RecruitmentDocumentsTests(unittest.TestCase):
+    def test_candidate_edit_redirect_requires_open_form(self):
+        frappe = MagicMock()
+        frappe.session.user = "candidate@example.test"
+        frappe.db.get_value.return_value = 1
+        frappe.get_all.return_value = ["SS97-TECH-123"]
+        form = MagicMock()
+        frappe.get_doc.return_value = form
+        with patch.dict(sys.modules, {"frappe": frappe}):
+            api = importlib.import_module("softsystem97.recruitment.candidate_upload")
+            with patch.object(api, "frappe", frappe):
+                for published, editable, permitted, expected in (
+                    (1, 1, True, "/ss97-tech-documents/SS97-TECH-123/edit"),
+                    (0, 1, True, None),
+                    (1, 0, True, None),
+                    (1, 1, False, None),
+                ):
+                    with self.subTest(published=published, editable=editable, permitted=permitted):
+                        form.published = published
+                        form.allow_edit = editable
+                        form.has_web_form_permission.return_value = permitted
+                        self.assertEqual(api.my_document_form(), expected)
+
     def test_three_real_paths_and_placeholder(self):
         self.assertEqual(TRACKS, ("N2", "N3", "N4"))
         self.assertEqual(TRACK_OPTIONS, "\nN2\nN3\nN4")
