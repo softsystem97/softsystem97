@@ -4,7 +4,9 @@
   const $ = id => document.getElementById('remote-' + id);
   if (!$('prepare')) return;
   const prefix = '/api/method/softsystem97.remote.api.';
-  const ticketFromMission = new URLSearchParams(window.location.search).get('ticket')?.trim();
+  const query = new URLSearchParams(window.location.search);
+  const ticketFromMission = query.get('ticket')?.trim();
+  const entryAudience = query.get('audience') === 'client' ? 'client' : 'technician';
   const invitationStates = ['CREATED', 'CLIENT_READY', 'CLIENT_APPROVED'];
   const terminalStates = ['DECLINED', 'ENDED', 'EXPIRED', 'ERROR'];
   const labels = {
@@ -126,16 +128,21 @@
   window.addEventListener('pagehide', () => window.clearInterval(refreshTimer), {once: true});
   document.addEventListener('visibilitychange', refreshCurrent);
   if (ticketFromMission && ticketFromMission.length <= $('ticket').maxLength) {
-    $('ticket').value = ticketFromMission;
-    act($('prepare').querySelector('button'), async () => {
+    if (entryAudience === 'technician') $('ticket').value = ticketFromMission;
+    const entryButton = $(entryAudience === 'client' ? 'join' : 'prepare').querySelector('button');
+    act(entryButton, async () => {
       const {sessions} = await call('ticket_remote_history', {
-        ticket_name: ticketFromMission, audience: 'technician',
+        ticket_name: ticketFromMission, audience: entryAudience,
       });
       if (current) return;
       const pending = sessions.find(session => invitationStates.includes(session.state) ||
         session.state === 'ACTIVE');
-      if (!pending) return;
-      showSession(pending, 'technician');
+      if (!pending) { message('Aucune assistance en cours pour ce ticket.'); return; }
+      if (entryAudience === 'client' && pending.state === 'CREATED') {
+        message('Saisissez le code à usage unique communiqué par votre technicien.');
+        return; // Never bypass consumption of the invitation code.
+      }
+      showSession(pending, entryAudience);
       if (pending.state === 'CREATED') {
         message('Si vous n’avez plus le code, terminez cette demande puis créez une nouvelle invitation.');
       }
