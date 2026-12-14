@@ -33,7 +33,7 @@ class AcademyEnrollmentTests(unittest.TestCase):
         self.assertEqual([row["track"] for row in catalog], ["N2", "N3", "N4"])
         for row in catalog:
             self.assertEqual(set(row["labels"]), {"fr", "en", "es", "ht"})
-            self.assertIsNone(row["price_eur"])
+            self.assertEqual(row["price_eur"], {"N2": 149, "N3": 299, "N4": 499}[row["track"]])
             self.assertFalse(row["checkout_enabled"])
 
     def test_enrollment_identity_bound_to_user_and_track(self):
