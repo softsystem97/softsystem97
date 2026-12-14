@@ -31,7 +31,11 @@ def my_document_form():
     application = _candidate_application(frappe.session.user)
     if application:
         form = frappe.get_doc("Web Form", FORM)
-        if form.has_web_form_permission(APPLICATION, application, "write"):
+        if (
+            form.published
+            and form.allow_edit
+            and form.has_web_form_permission(APPLICATION, application, "write")
+        ):
             return f"/ss97-tech-documents/{application}/edit"
     return None
 
