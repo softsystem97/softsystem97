@@ -4,7 +4,9 @@
   const $ = id => document.getElementById('remote-' + id);
   if (!$('prepare')) return;
   const prefix = '/api/method/softsystem97.remote.api.';
-  const ticketFromMission = new URLSearchParams(window.location.search).get('ticket')?.trim();
+  const query = new URLSearchParams(window.location.search);
+  const ticketFromMission = query.get('ticket')?.trim();
+  const entryAudience = query.get('audience') === 'client' ? 'client' : 'technician';
   const invitationStates = ['CREATED', 'CLIENT_READY', 'CLIENT_APPROVED'];
   const terminalStates = ['DECLINED', 'ENDED', 'EXPIRED', 'ERROR'];
   const labels = {
@@ -14,6 +16,10 @@
   };
   let current = null;
   let audience = 'client';
+  let busy = false;
+  let polling = false;
+  let currentState = null;
+  let revision = 0;
 
   function message(text) { $('message').textContent = text; }
   async function call(method, args, write = false) {
@@ -31,9 +37,11 @@
     return (await response.json()).message;
   }
   const act = async (button, fn) => {
+    if (busy || !button) return;
+    busy = true; revision++;
     button.disabled = true; message('');
     try { await fn(); } catch (error) { message(error.message); }
-    finally { button.disabled = false; }
+    finally { button.disabled = false; busy = false; }
   };
   function showSession(session, asAudience) {
     if (session.session_id !== current || asAudience !== 'technician' || session.state !== 'CREATED') {
@@ -41,6 +49,7 @@
       $('code-panel').hidden = true;
     }
     current = session.session_id;
+    currentState = session.state;
     audience = asAudience;
     $('status-panel').hidden = false;
     const active = session.state === 'ACTIVE' && session.engine_connected === true;
@@ -95,17 +104,45 @@
       message('Demande terminée.');
     });
   };
+  // Poll only the current authorized session. Never infer desktop consent.
+  async function refreshCurrent() {
+    if (!current || busy || polling || document.hidden || terminalStates.includes(currentState)) return;
+    const id = current, role = audience, version = revision;
+    polling = true;
+    try {
+      const data = await call('get_session', {session_id: id, audience: role});
+      if (!busy && revision === version && current === id && audience === role && data.session_id === id) {
+        showSession(data, role);
+      }
+    } catch (error) {
+      if (!busy && revision === version && current === id) {
+        $('code').textContent = '';
+        $('code-panel').hidden = true;
+        $('client-session').hidden = true;
+        $('status').textContent = 'État non confirmé — actualisation nécessaire.';
+        message(error.message);
+      }
+    } finally { polling = false; }
+  }
+  const refreshTimer = window.setInterval(refreshCurrent, 5000);
+  window.addEventListener('pagehide', () => window.clearInterval(refreshTimer), {once: true});
+  document.addEventListener('visibilitychange', refreshCurrent);
   if (ticketFromMission && ticketFromMission.length <= $('ticket').maxLength) {
-    $('ticket').value = ticketFromMission;
-    act($('prepare').querySelector('button'), async () => {
+    if (entryAudience === 'technician') $('ticket').value = ticketFromMission;
+    const entryButton = $(entryAudience === 'client' ? 'join' : 'prepare').querySelector('button');
+    act(entryButton, async () => {
       const {sessions} = await call('ticket_remote_history', {
-        ticket_name: ticketFromMission, audience: 'technician',
+        ticket_name: ticketFromMission, audience: entryAudience,
       });
       if (current) return;
       const pending = sessions.find(session => invitationStates.includes(session.state) ||
         session.state === 'ACTIVE');
-      if (!pending) return;
-      showSession(pending, 'technician');
+      if (!pending) { message('Aucune assistance en cours pour ce ticket.'); return; }
+      if (entryAudience === 'client' && pending.state === 'CREATED') {
+        message('Saisissez le code à usage unique communiqué par votre technicien.');
+        return; // Never bypass consumption of the invitation code.
+      }
+      showSession(pending, entryAudience);
       if (pending.state === 'CREATED') {
         message('Si vous n’avez plus le code, terminez cette demande puis créez une nouvelle invitation.');
       }

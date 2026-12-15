@@ -1,0 +1,35 @@
+{% extends "templates/web.html" %}
+{% block page_content %}
+<style>
+.ss97-academy{max-width:65rem;margin:2rem auto;padding:1rem}
+.ss97-academy article{border:1px solid #a0aab5;border-radius:12px;padding:1.25rem;margin:1rem 0}
+.ss97-academy button,.ss97-academy select{min-height:44px;margin:.35rem;padding:.5rem}
+.ss97-academy [hidden]{display:none!important}
+.ss97-academy label{display:block;margin:.6rem 0}
+</style>
+<main class="ss97-academy">
+<h1>SS97 Academy</h1>
+<p>Formations numériques et professionnelles indépendantes : intelligence artificielle, informatique, bureautique et cybersécurité.</p>
+<label for="academy-lang">Langue / Language / Idioma / Lang</label>
+<select id="academy-lang"><option value="fr">Français</option><option value="en">English</option><option value="es">Español</option><option value="ht">Kreyòl ayisyen</option></select>
+<article aria-labelledby="academy-student-title">
+<h2 id="academy-student-title">Espace apprenant</h2>
+<p id="academy-enrollment-status" role="status" aria-live="polite"></p>
+{% if is_guest %}
+<p>Créez un compte personnel SS97 ou connectez-vous à votre compte existant. Cette inscription ne donne aucun droit de technicien.</p>
+<a href="/login?redirect-to=%2Fss97-academy#signup">Créer mon compte</a> ·
+<a href="/login?redirect-to=%2Fss97-academy">Me connecter</a>
+{% else %}
+<p id="academy-student-profile"></p>
+<div id="academy-enrollments"></div>
+{% endif %}
+<h3>Catalogue des formations</h3>
+<p>Tarifs de lancement affichés. Les inscriptions sont sans engagement jusqu’à l’ouverture des paiements et des cours correspondants.</p>
+<div id="academy-training-catalog"></div>
+</article>
+{% if not is_guest %}
+<section id="academy-course-panel" hidden aria-label="Ma formation"></section>
+{% endif %}
+</main>
+<script src="/assets/softsystem97/js/ss97_academy_enrollment.js?v=20261214-5" defer></script>
+{% endblock %}

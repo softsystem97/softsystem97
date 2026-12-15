@@ -20,7 +20,7 @@
   <p class="intro">Assistance liée à un ticket, sur demande et avec autorisation du client.</p>
   {% if is_guest %}
     <p>Vous devez vous connecter à votre compte Soft System 97 pour continuer.</p>
-    <a href="/login?redirect-to=%2Fss97-remote-assist">Se connecter</a>
+    <a href="{{ remote_login | e }}">Se connecter</a>
   {% else %}
     <p id="remote-message" role="status" aria-live="polite"></p>
     <div class="panels">
@@ -62,6 +62,6 @@
   {% endif %}
 </main>
 {% if not is_guest %}
-<script src="/assets/softsystem97/js/remote_assist.js?v=20261203-r1" defer></script>
+<script src="/assets/softsystem97/js/remote_assist.js?v=20261214-r3" defer></script>
 {% endif %}
 {% endblock %}

@@ -470,7 +470,10 @@ def ticket_detail_body_and_js() -> tuple[str, str]:
     ['lnk-remote','lnk-site','lnk-rapport','lnk-sign','lnk-suivi'].forEach(function(id){
       var a=document.getElementById(id); if(!a) return;
       var base=a.getAttribute('href').split('?')[0];
-      a.href=base+'?name='+encodeURIComponent(name);
+      if(id==='lnk-remote'){
+        a.hidden=sessionUser()==='Guest';
+        a.href='/ss97-remote-assist?ticket='+encodeURIComponent(name)+'&audience='+(isTechOrAdmin()?'technician':'client');
+      }else a.href=base+'?name='+encodeURIComponent(name);
     });
   }
 

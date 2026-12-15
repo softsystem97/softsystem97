@@ -52,12 +52,33 @@ def _authorized(session, audience):
     # Both the immutable session owner and the current ticket assignment count.
     ticket = _issue(session.ticket_name)
     user = policy.authorize(ticket, audience)
-    if (ticket.customer != session.customer
-            or (audience == "client" and (ticket.raised_by != session.client_user
-                                              or user != session.client_user))
+    if (ticket.customer != session.customer or ticket.raised_by != session.client_user
+            or (audience == "client" and user != session.client_user)
             or (audience == "technician" and user != session.technician)):
         frappe.throw("Session inaccessible.", frappe.PermissionError)
     return user
+
+
+def _revalidate_remote_technician(ticket, technician):
+    """Recheck the stored technician before a client joins or consents."""
+    if ticket.status == "Closed" or not ticket.customer or not ticket.raised_by:
+        frappe.throw("Ticket non admissible.", frappe.PermissionError)
+    if policy.client_customer_for_user(ticket.raised_by) != ticket.customer:
+        frappe.throw("Client du ticket non vérifié.", frappe.PermissionError)
+    config = policy.settings()
+    if config.get("multi_track_enabled") is True:
+        from .access import authorize_technician_ticket
+        authorize_technician_ticket(ticket, technician)
+    else:
+        # Preserve the legacy guard: specialist sensitive roles do not get
+        # remote access without the full multi-track mission authorization.
+        from softsystem97.technician_os.rules import TRACKS, SENSITIVE_TRACKS
+        user = policy.technician(technician)
+        if user != technician or not policy.assigned(ticket.name, technician):
+            frappe.throw("Affectation distante révoquée.", frappe.PermissionError)
+        if set(frappe.get_roles(technician)) & {TRACKS[t]["role"] for t in SENSITIVE_TRACKS}:
+            frappe.throw("Habilitation distante spécialisée requise.", frappe.PermissionError)
+    payment_gate.require_paid_intervention(ticket.name, "intervention")
 
 
 def _event(session, action, actor):
@@ -129,12 +150,7 @@ def prepare_session(ticket_name):
             "Affectation distante revoquee.",
             frappe.PermissionError
         )
-    policy.require_sensitive_work(ticket, "remote")
-    if ticket.status == "Closed" or not ticket.customer or not ticket.raised_by:
-        frappe.throw("Ticket non admissible.", frappe.PermissionError)
-    if policy.client_customer_for_user(ticket.raised_by) != ticket.customer:
-        frappe.throw("Client du ticket non vérifié.", frappe.PermissionError)
-    payment_gate.require_paid_intervention(ticket.name, "intervention")
+    _revalidate_remote_technician(ticket, technician)
     historical.require_authorization("intervention", ticket, technician=technician)
 
     # The Issue row lock serializes simultaneous preparations for this ticket.
@@ -197,6 +213,7 @@ def join_session(join_code):
     _authorized(session, "client")
     if _expired(session) or session.state != "CREATED":
         frappe.throw("Code invalide ou expiré.", frappe.PermissionError)
+    _revalidate_remote_technician(_issue(session.ticket_name), session.technician)
     return _transition(session, "CLIENT_READY", user)
 
 
@@ -211,6 +228,8 @@ def decide_session(session_id, approve=0):
         frappe.throw("Session non disponible.", frappe.PermissionError)
     if str(approve) not in ("0", "1"):
         frappe.throw("Décision invalide.", frappe.PermissionError)
+    if str(approve) == "1":
+        _revalidate_remote_technician(_issue(session.ticket_name), session.technician)
     return _transition(session, "CLIENT_APPROVED" if str(approve) == "1" else "DECLINED", user)
 
 
