@@ -6,7 +6,7 @@ const vm = require("node:vm");
 
 const script = fs.readFileSync(path.resolve(__dirname, "../softsystem97/public/js/technician_session_auth.js"), "utf8");
 
-async function check(pathname, status, body, expectedRole) {
+async function check(pathname, status, body, expectedRole, destination = "/espace-technicien/dashboard") {
   const calls = [];
   const redirects = [];
   let ready;
@@ -23,7 +23,7 @@ async function check(pathname, status, body, expectedRole) {
     }
   };
   vm.runInNewContext(script, ctx);
-  if (!pathname.startsWith("/espace-technicien")) {
+  if (!pathname.startsWith("/espace-technicien") && pathname !== "/connexion-technicien") {
     assert.equal(ctx.window.ss97AuthResolve, undefined);
     return;
   }
@@ -37,8 +37,8 @@ async function check(pathname, status, body, expectedRole) {
   assert.equal(calls.length, 1, "concurrent checks are deduplicated");
   assert.equal(calls[0].url, "/api/method/softsystem97.portal.technician_access.my_technician_access");
   assert.equal(calls[0].options.credentials, "same-origin");
-  if (pathname === "/espace-technicien/login") {
-    assert.deepEqual(redirects, expectedRole ? ["/espace-technicien/dashboard"] : []);
+  if (pathname === "/espace-technicien/login" || pathname === "/connexion-technicien") {
+    assert.deepEqual(redirects, expectedRole ? [destination] : []);
   }
 }
 
@@ -48,6 +48,13 @@ async function check(pathname, status, body, expectedRole) {
   await check("/espace-technicien/login", 200, {authenticated: true, isTechnician: true}, true);
   await check("/espace-technicien/dashboard", 503, {}, false);
   await check("/client/dashboard", 200, {authenticated: true, isTechnician: true});
+  for (const login of ["/espace-technicien/login", "/connexion-technicien"]) {
+    for (const [track, target] of Object.entries({L2:"n2", BANK:"banque", CYBER:"cyber"})) {
+      await check(login, 200, {authenticated:true, isTechnician:true, track}, true, "/ss97-tech-" + target);
+    }
+    await check(login, 200, {authenticated:true, isTechnician:false, track:"BANK"}, false);
+    await check(login, 200, {authenticated:true, isTechnician:true, track:"//external.invalid"}, true);
+  }
   await checkLegacyDenialIsRepaired();
   await checkLegacyGrantAfterServerFailureIsRejected();
   await checkDashboardReadyOnlyAfterVerifiedRole();
