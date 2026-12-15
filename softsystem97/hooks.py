@@ -32,7 +32,7 @@ web_include_js = [
     # Explicit session check for the technician website, including Website Users.
     # Version the URL so the browser/CDN cannot reuse the old in-flight legacy
     # auth bridge after Frappe Cloud deploys a corrected app build.
-    "/assets/softsystem97/js/technician_session_auth.js?v=20261119-tech-pages-5",
+    "/assets/softsystem97/js/technician_session_auth.js?v=20261215-tech-pages-6",
     # Shared FR/EN/ES/HT technician navigation, including the missing HT choice.
     "/assets/softsystem97/js/technician_language.js?v=20261119-tech-languages-1",
     # The legacy agenda Web Page had a permanent "Chargement…" placeholder,
