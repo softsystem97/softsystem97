@@ -1,0 +1,116 @@
+{
+  "doctype": "DocType",
+  "name": "SS97 Academy Enrollment",
+  "module": "SoftSystem97",
+  "engine": "InnoDB",
+  "autoname": "field:student_track_key",
+  "allow_rename": 0,
+  "track_changes": 1,
+  "field_order": [
+    "student_track_key",
+    "student_user",
+    "track",
+    "state",
+    "preferred_language",
+    "sales_invoice",
+    "price_minor",
+    "validation_evidence",
+    "validated_by",
+    "validated_on",
+    "progress_json"
+  ],
+  "fields": [
+    {
+      "fieldname": "student_track_key",
+      "fieldtype": "Data",
+      "label": "Enrollment key",
+      "reqd": 1,
+      "unique": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "student_user",
+      "fieldtype": "Link",
+      "options": "User",
+      "label": "Student",
+      "reqd": 1,
+      "search_index": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "track",
+      "fieldtype": "Select",
+      "options": "CLAUDE_INIT\nCLAUDE_PRO\nCHATGPT_INIT\nCHATGPT_PRO\nNUMERIQUE_INIT\nEXCEL_BUREAUTIQUE\nIA_AVANCEE\nCYBER_FORMATION",
+      "label": "Code formation Academy",
+      "reqd": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "state",
+      "fieldtype": "Select",
+      "options": "PENDING_PAYMENT\nACTIVE\nSUSPENDED\nCANCELLED",
+      "label": "État",
+      "reqd": 1,
+      "default": "PENDING_PAYMENT",
+      "read_only": 1
+    },
+    {
+      "fieldname": "preferred_language",
+      "fieldtype": "Select",
+      "options": "fr\nen\nes\nht",
+      "label": "Langue",
+      "reqd": 1,
+      "default": "fr",
+      "read_only": 1
+    },
+    {
+      "fieldname": "sales_invoice",
+      "fieldtype": "Link",
+      "options": "Sales Invoice",
+      "label": "Facture de formation",
+      "unique": 1,
+      "read_only": 1
+    },
+    {
+      "fieldname": "price_minor",
+      "fieldtype": "Int",
+      "label": "Prix TTC en centimes EUR",
+      "read_only": 1
+    },
+    {
+      "fieldname": "validation_evidence",
+      "fieldtype": "Small Text",
+      "label": "Référence du dossier d'évaluation",
+      "read_only": 1
+    },
+    {
+      "fieldname": "validated_by",
+      "fieldtype": "Link",
+      "options": "User",
+      "label": "Validé par",
+      "read_only": 1
+    },
+    {
+      "fieldname": "validated_on",
+      "fieldtype": "Datetime",
+      "label": "Date de validation",
+      "read_only": 1
+    },
+    {
+      "fieldname": "progress_json",
+      "fieldtype": "Long Text",
+      "label": "Progression pédagogique (serveur)",
+      "read_only": 1,
+      "hidden": 1
+    }
+  ],
+  "permissions": [
+    {
+      "role": "System Manager",
+      "read": 1,
+      "report": 1
+    }
+  ],
+  "sort_field": "creation",
+  "sort_order": "DESC"
+}
