@@ -5,7 +5,7 @@ from datetime import datetime
 SITE='ss97-test.localhost'
 ROOT=Path.home()/'frappe-bench'
 SITES=ROOT/'sites'
-def http(port,path):
+def probe_http(port,path):
     c=http.client.HTTPConnection('127.0.0.1',port,timeout=5)
     try:
         c.request('GET',path,headers={'Host':f'{SITE}:{port}'})
@@ -15,7 +15,7 @@ def http(port,path):
     finally:c.close()
 def pilot():
     for port in (8000,8035):
-        if http(port,'/ss97-auto35')[2]=='35':return port
+        if probe_http(port,'/ss97-auto35')[2]=='35':return port
 
 import unicodedata,traceback,html,re
 from uuid import uuid4
@@ -147,7 +147,7 @@ def bridge(f,folder,report):
     report["tests"]=results
     port=report['port']
     for path in ['/api/method/ping','/portail-client','/ticket-libre','/ouvrir-ticket/new','/ss97-job-apply','/connexion-technicien','/espace-technicien','/ss97-auto35']:
-        status,body,marker=http(port,path)
+        status,body,marker=probe_http(port,path)
         tag=str(status or 'inaccessible')
         if path=='/api/method/ping' and b'pong' in body:tag+=' pong'
         if path=='/ss97-auto35' and marker=='35':tag+=' démo'
