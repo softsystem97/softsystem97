@@ -1,0 +1,153 @@
+"""Close stale open ToDos on Closed Issues in the SS97 local test site only."""
+import os,sys,subprocess,shutil,tempfile,json,hashlib
+from pathlib import Path
+SITE='ss97-test.localhost'
+BENCH=Path.home()/'frappe-bench'
+SITES=BENCH/'sites'
+PRIVATE=SITES/SITE/'private'
+def guard(cfg,others):
+    db=cfg.get('db_name')
+    if not db or cfg.get('db_host') not in (None,'','localhost','127.0.0.1','::1'):
+        sys.exit('Base non locale ou inconnue, arrêt.')
+    if any(x.get('db_name')==db for x in others):
+        sys.exit('Base utilisée par plusieurs sites, arrêt.')
+def config():
+    common=SITES/'common_site_config.json'
+    cfg=json.loads(common.read_text()) if common.exists() else {}
+    cfg.update(json.loads((SITES/SITE/'site_config.json').read_text()))
+    guard(cfg,[json.loads(p.read_text()) for p in SITES.glob('*/site_config.json') if p.parent.name!=SITE])
+    return cfg
+import collections,base64,gzip,traceback
+def encode(value):
+    if isinstance(value,(bytes,bytearray,memoryview)):
+        return {'base64':base64.b64encode(value).decode()}
+    return str(value)
+def snapshot(f,rows,folder):
+    todos={r[0] for r in rows}
+    issues={r[1] for r in rows}
+    if not todos or len(rows)!=len(todos) or len(rows)>291:
+        raise ValueError('Volume inattendu')
+    data={'site':SITE}
+    for table,names,status in [('Issue',issues,'Closed'),('ToDo',todos,'Open')]:
+        args=tuple(sorted(names))
+        select='SELECT * FROM `tab'+table+'` WHERE name IN ('+','.join(['%s']*len(names))+') ORDER BY name FOR UPDATE'
+        records=f.db.sql(select,args,as_dict=True)
+        if {d['name'] for d in records}!=names or any(d['status']!=status for d in records):
+            raise ValueError('Copie incomplète')
+        data[table]=records
+    if {(d['name'],d['reference_name']) for d in data['ToDo']}!={(r[0],r[1]) for r in rows}:
+        raise ValueError('Références divergentes')
+    for table in ('SS97 Ticket Bridge Event','SS97 Remote Session','SS97 Remote Event'):
+        if f.db.table_exists(table):
+            if f.db.sql('SELECT name FROM `tab'+table+'` LIMIT 1'):
+                raise ValueError('Événements ou sessions présents, revue nécessaire')
+    payload=json.dumps(data,ensure_ascii=False,default=encode).encode()
+    file=folder/'avant.json.gz'
+    with file.open('xb') as out:
+        out.write(gzip.compress(payload))
+        out.flush()
+        os.fsync(out.fileno())
+    reread=gzip.decompress(file.read_bytes())
+    if reread!=payload or len(json.loads(reread)['ToDo'])!=len(rows):
+        raise ValueError('Erreur de relecture')
+    (folder/'avant.sha256').write_text(hashlib.sha256(payload).hexdigest())
+    print('Copie ciblée vérifiée :',len(rows),'affectations et',len(issues),'tickets',flush=True)
+def apply(f,folder):
+    step='sélection'
+    try:
+        rows=list_rows(f,True)
+        print('À clôturer :',len(rows),flush=True)
+        if not rows:
+            f.db.rollback()
+            return
+        step='sauvegarde'
+        snapshot(f,rows,folder)
+        step='enregistrement Frappe'
+        f.flags.mute_emails=True
+        close(f,rows)
+        step='contrôle final'
+        if list_rows(f,True):raise RuntimeError('Affectations restantes')
+        step='validation'
+        f.db.commit()
+    except Exception as e:
+        f.db.rollback()
+        (folder/'erreur.log').write_text(traceback.format_exc())
+        print('Interruption :',step,type(e).__name__,'| encore ouvertes sur Closed :',len(list_rows(f)),flush=True)
+        if type(e) is ValueError and step=='sauvegarde':print(str(e))
+        return 1
+    print('Clôtures validées :',len(rows),'| encore ouvertes sur Closed :',len(list_rows(f)),flush=True)
+    return 0
+def list_rows(f,lock=False):
+    return f.db.sql("""SELECT t.name,t.reference_name,t.allocated_to,t.modified
+        FROM tabToDo t INNER JOIN tabIssue i ON i.name=t.reference_name
+        WHERE t.reference_type='Issue' AND t.status='Open' AND i.status='Closed'
+        ORDER BY t.name"""+(' FOR UPDATE' if lock else ''))
+def close(f,rows):
+    for n,(name,issue,user,modified) in enumerate(rows,1):
+        t=f.get_doc('ToDo',name)
+        if (t.status,t.reference_type,t.reference_name,t.allocated_to,str(t.modified))!=('Open','Issue',issue,user,str(modified)) or f.db.get_value('Issue',issue,'status')!='Closed':
+            raise RuntimeError('Dossier modifié pendant le contrôle')
+        t.status='Closed'
+        t.save()
+        if n%50==0:print(n,'sur',len(rows),'en cours',flush=True)
+        if f.db.get_value('ToDo',name,'status')!='Closed' or f.db.get_value('Issue',issue,'status')!='Closed':
+            raise RuntimeError('Contrôle après enregistrement échoué')
+def main():
+    os.umask(0o077)
+    os.chdir(SITES)
+    cfg=config()
+    import frappe as f
+    f.init(site=SITE)
+    f.connect()
+    try:
+        if f.local.site!=SITE or f.db.sql('SELECT DATABASE()')[0][0]!=cfg['db_name']:
+            sys.exit('Mauvais site ou base, arrêt.')
+
+        folder=Path(tempfile.mkdtemp(prefix='ss97-reprise-',dir=PRIVATE))
+        print('Dossier privé',folder,flush=True)
+        f.db.rollback()
+        rc=apply(f,folder)
+        for func in (assignments,technicians):
+            try:func(f)
+            except Exception as e:print('Relevé partiel',func.__name__,type(e).__name__)
+        return rc
+    finally:f.destroy()
+def tri(rows):
+    groups=collections.Counter()
+    items=[]
+    for ref,issue,status,enabled,exists in rows:
+        kind=('ticket absent' if not exists else
+              'clos ou résolu + compte indisponible' if status in ('Closed','Resolved') and not enabled else
+              'clos ou résolu + compte actif' if status in ('Closed','Resolved') else
+              'autre statut + compte indisponible' if not enabled else None)
+        if kind:
+            groups[kind]+=1
+            items.append(dict(affectation=ref,ticket=issue,statut=status,motif=kind))
+    return dict(groups),items
+def technicians(f):
+    for name in ['SS97 Technician Application','Job Applicant','SS97 Technician Profile']:
+        if not f.db.exists('DocType',name):print(name,'absent');continue
+        meta=f.get_meta(name)
+        fields=[x.fieldname for x in meta.fields if x.fieldtype in ('Select','Check') and any(w in x.fieldname for w in ('track','state','status','level','niveau','active','exam','approved','validated','specialty'))]
+        print(name,f.db.count(name),'champs',','.join(fields) or 'sans état structuré identifié')
+        for field in fields[:6]:
+            opts=set((meta.get_field(field).options or '').splitlines())|{'0','1','N2','N3','N4','L2','BANK','CYBER'}
+            counts=collections.Counter()
+            for row in f.get_all(name,fields=[field],limit_page_length=0):
+                v=str(row.get(field) if row.get(field)!=None else '')
+                counts[v if v and v in opts else ('autre' if v else 'vide')]+=1
+            print(field,dict(counts))
+def assignments(f):
+    rows=f.db.sql("""SELECT t.name,t.reference_name,i.status,u.enabled,i.name
+    FROM tabToDo t LEFT JOIN tabIssue i ON i.name=t.reference_name
+    LEFT JOIN tabUser u ON u.name=t.allocated_to
+    WHERE t.reference_type='Issue' AND t.status='Open' ORDER BY t.name""")
+    groups,items=tri(rows)
+    print('Tickets',f.db.count('Issue'),'affectations ouvertes',len(rows),'à examiner',len(items))
+    for k,v in groups.items():print(k,v)
+    print('Tickets distincts concernés',len(set(i['ticket'] for i in items if i['ticket'])))
+    with tempfile.NamedTemporaryFile(mode='w',dir=SITES/SITE/'private',prefix='ss97-revue-',suffix='.json',delete=False,encoding='utf-8') as out:
+        json.dump({'date':datetime.now().astimezone().isoformat(),'groupes':groups,'revue':items},out,ensure_ascii=False,indent=2)
+        print('Revue privée',out.name)
+
+if __name__=='__main__':sys.exit(main())
