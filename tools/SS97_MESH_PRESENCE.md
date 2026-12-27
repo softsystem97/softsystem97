@@ -49,3 +49,14 @@ Aucun bouton de prise en main ou lancement automatique dans cette étape.
 Tests hors ligne depuis la racine du dépôt
 
     python3 -m unittest tools.test_ss97_mesh_presence
+
+## Fiche locale du pilote Dell
+
+Pour --check dans PowerShell, copier la barre d’adresse de la fiche du poste puis utiliser
+`$env:SS97_DEVICE_URL = (Get-Clipboard -Raw).Trim()` dans le terminal du collecteur.
+Seule la fiche racine https://ss97.test:8443/ avec gotonode est reconnue.
+Le collecteur interprète cette adresse hors ligne et exige le même identifiant complet
+dans la sortie MeshCtrl du serveur pilote. Vérifier séparément le serveur et son certificat.
+Une URL ne prouve ni l’identité du serveur ni le consentement du client.
+La publication exige toujours SS97_NODE validé indépendamment. Retirer ensuite la
+variable temporaire avec `Remove-Item Env:SS97_DEVICE_URL`.
