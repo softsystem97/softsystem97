@@ -1,9 +1,30 @@
 """Read fresh MeshCtrl listdevices --json from stdin. Never upload inventory."""
 import json
 import os
+import re
 import sys
 import time
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
+
+
+def pilot_node(env):
+    """Parse only the SS97 local pilot's root-domain device page, without fetching it."""
+    page = env.get("SS97_DEVICE_URL")
+    if not page:
+        return env["SS97_NODE"]
+    url = urlsplit(page)
+    if (url.scheme != "https" or url.netloc != "ss97.test:8443"
+            or url.path != "/" or url.fragment):
+        raise ValueError("Adresse du pilote incorrecte")
+    fields = parse_qs(url.query, keep_blank_values=True, strict_parsing=True, max_num_fields=2)
+    ids = fields.get("gotonode", [])
+    if (set(fields) - {"viewmode", "gotonode"} or len(ids) != 1
+            or not re.fullmatch(r"[a-zA-Z0-9@$]{64}", ids[0])):
+        raise ValueError("Identifiant de poste invalide")
+    node = "node//" + ids[0]
+    if env.get("SS97_NODE", node) != node:
+        raise ValueError("Poste différent de la configuration")
+    return node
 
 
 def agent_status(data, node):
@@ -27,12 +48,17 @@ def agent_status(data, node):
 def main():
     env = os.environ
     stamp = int(time.time())
-    status = agent_status(json.load(sys.stdin), env["SS97_NODE"])
+    node = pilot_node(env)
+    status = agent_status(json.load(sys.stdin), node)
+    if env.get("SS97_DEVICE_URL") and status == "unknown":
+        raise ValueError("Poste non confirmé dans MeshCtrl")
     if sys.argv[1:] == ["--check"]:
         print("Agent MeshCentral", status)
         return
     if sys.argv[1:] != ["--publish"]:
         raise ValueError("Indiquer --check ou --publish")
+    if env.get("SS97_DEVICE_URL") and env.get("SS97_NODE") != node:
+        raise ValueError("Liaison fixe requise avant publication")
     import requests
     origin = urlsplit(env["SS97_ORIGIN"])
     if (origin.scheme != "https" or not origin.hostname or origin.username is not None
