@@ -5,7 +5,7 @@ import types
 import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
-from tools.ss97_mesh_presence import agent_status
+from tools.ss97_mesh_presence import agent_status, pilot_node
 
 
 def deny(*args):
@@ -85,3 +85,24 @@ class Presence(unittest.TestCase):
 
     def test_stale(self):
         self.assertRaises(PermissionError, self.m.report, "s", "alias", "online", 70)
+
+
+class PilotUrl(unittest.TestCase):
+    key = "aB@$" * 16
+    page = "https://ss97.test:8443/?viewmode=10&gotonode=" + key
+
+    def test_device_page(self):
+        for url in (self.page, self.page.replace("@", "%40").replace("$", "%24")):
+            self.assertEqual(pilot_node({"SS97_DEVICE_URL":url}), "node//" + self.key)
+
+    def test_wrong_origin(self):
+        for url in (self.page.replace("https:", "http:"), self.page.replace("test:", "test.evil:")):
+            self.assertRaises(ValueError, pilot_node, {"SS97_DEVICE_URL":url})
+
+    def test_bad_id(self):
+        for url in (self.page[:-1], self.page + "&gotonode=x", self.page + "#test"):
+            self.assertRaises(ValueError, pilot_node, {"SS97_DEVICE_URL":url})
+
+    def test_fixed_binding(self):
+        self.assertRaises(ValueError, pilot_node, {"SS97_DEVICE_URL": self.page, "SS97_NODE":"node//other"})
+        self.assertEqual(pilot_node({"SS97_NODE":"node//other"}), "node//other")
