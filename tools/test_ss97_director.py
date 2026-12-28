@@ -62,3 +62,22 @@ class Registration(unittest.TestCase):
         with self.assertRaises(PermissionError):
             self.mod.register('r')
         self.f.get_doc.assert_not_called()
+
+    def test_submit_once(self):
+        profile=NS(name="id", engagement="DIRECTOR", track="L2", state="APPLIED",
+                   source_application="r", source_exam="e", candidate_user="user", save=Mock())
+        self.api._profile_by_id.return_value=profile
+        self.api._profile_for_user.return_value=profile
+        for _ in range(2):
+            self.assertEqual(self.mod.submit_for_review("r")["state"], "IN_REVIEW")
+        profile.save.assert_called_once()
+        self.api._log.assert_called_once_with("PROFILE","id","IN_REVIEW","manager")
+
+    def test_no_reopening(self):
+        profile=NS(name="id", engagement="DIRECTOR", track="L2", state="SUSPENDED",
+                   source_application="r", source_exam="e", candidate_user="user", save=Mock())
+        self.api._profile_by_id.return_value=profile
+        self.api._profile_for_user.return_value=profile
+        self.assertEqual(self.mod.submit_for_review("r")["state"],"SUSPENDED")
+        profile.save.assert_not_called()
+        self.api._log.assert_not_called()

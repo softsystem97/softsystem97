@@ -62,3 +62,19 @@ def register(application):
     }).insert(ignore_permissions=True)
     api._log("PROFILE", profile.name, "APPLIED", actor)
     return profile.name
+
+@frappe.whitelist(methods=["POST"])
+def submit_for_review(application):
+    """Submit for manual review only. Never grant a role or approve evidence."""
+    name = register(application)
+    profile = api._profile_by_id(name, lock=True)
+    actor = api._manager()
+    if (profile.engagement != "DIRECTOR" or profile.track != "L2"
+            or profile.candidate_user == actor or profile.source_application != application):
+        refuse()
+    if profile.state == "APPLIED":
+        profile.state = "IN_REVIEW"
+        profile.save(ignore_permissions=True)
+        api._log("PROFILE", profile.name, "IN_REVIEW", actor)
+    return {"name": profile.name, "state": profile.state, "exam": profile.source_exam,
+            "application": profile.source_application}
