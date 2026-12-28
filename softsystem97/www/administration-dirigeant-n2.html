@@ -1,0 +1,44 @@
+{% extends "templates/web.html" %}
+{% block page_content %}
+<main class="container py-5" style="max-width:720px">
+  <h1>Profil dirigeant N2</h1>
+  {% if can_register %}
+  <p>Rattachez un compte N2 à sa candidature et à son examen existant. Le dossier sera enregistré pour examen administratif. Cette opération ne donne aucun droit de connexion à distance.</p>
+  <label for="dossier">Numéro de candidature</label>
+  <input id="dossier" class="form-control" maxlength="140" placeholder="SS97-TECH-…" autocomplete="off">
+  <button type="button" class="btn btn-primary my-3" id="register-n2">Créer ou retrouver la fiche et la mettre en revue</button>
+  <p role="status" id="result-n2"></p>
+  <a hidden id="profile-n2">Ouvrir la fiche technicien</a>
+  <script>
+  (() => {
+    const button = document.getElementById("register-n2");
+    const result = document.getElementById("result-n2");
+    const link = document.getElementById("profile-n2");
+    button.addEventListener("click", async () => {
+      link.hidden = true;
+      const application = document.getElementById("dossier").value.trim();
+      if (!/^SS97-TECH-[0-9]+$/.test(application)) {
+        result.textContent = "Vérifiez le numéro de candidature.";
+        return;
+      }
+      button.disabled = true;
+      result.textContent = "Vérification en cours…";
+      try {
+        const r = await frappe.call({method: "softsystem97.technician_os.director.submit_for_review",
+                                     type: "POST", args: {application}});
+        if (!r || r.exc || !r.message || r.message.application !== application || !r.message.name) throw Error();
+        const data = r.message;
+        result.textContent = [data.application, data.exam, data.state === "IN_REVIEW" ? "En revue" : data.state].join(" · ");
+        link.href = "/desk/softsystem97/ss97-technician-profile/" + encodeURIComponent(data.name);
+        link.hidden = false;
+      } catch (e) {
+        result.textContent = "Enregistrement non confirmé. Vérifiez le dossier et les droits du gestionnaire.";
+      } finally { button.disabled = false; }
+    });
+  })();
+  </script>
+  {% else %}
+  <p>Accès réservé à un gestionnaire authentifié.</p>
+  {% endif %}
+</main>
+{% endblock %}
