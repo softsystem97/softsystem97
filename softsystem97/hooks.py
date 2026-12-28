@@ -140,4 +140,7 @@ website_route_rules = [
 ]
 
 
-doctype_js = {"Issue": "public/js/ss97_mesh_ticket.js"}
+doctype_js = {
+    "Issue": "public/js/ss97_mesh_ticket.js",
+    "SS97 Technician Application": "public/js/ss97_director.js",
+}
