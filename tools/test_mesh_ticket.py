@@ -110,3 +110,62 @@ class Handoff(unittest.TestCase):
         self.ticket.status = "Open"
         self.ticket.ss97_required_track = ""
         self.denied()
+
+class Mission(unittest.TestCase):
+    def setUp(self):
+        self.rules = load("rules", "technician_os/rules.py")
+        self.profile = NS(candidate_user="tech",state="ACTIVE",engagement="FREELANCE",track="L2")
+        self.ticket = NS(name="t",status="Open",customer="c",raised_by="owner")
+        self.m = NS(ticket_name="t",customer="c",technician="tech",state="IN_PROGRESS",
+                    accepted_at=1,track="L2",authorization_reference="mandate",
+                    created_by_user="requester",approved_by="reviewer")
+        self.f = Mock()
+        self.f.throw = deny
+        self.f.PermissionError = PermissionError
+        self.f.get_all.return_value = [NS(name="m")]
+        self.f.get_doc.return_value = self.m
+        self.f.get_roles.return_value = ["SS97 Technicien N2"]
+        self.policy = Mock()
+        self.policy.technician.return_value = "tech"
+        self.policy.client_customer_for_user.return_value = "c"
+        tech = Mock()
+        tech._profile_for_user.return_value = self.profile
+        with patch.dict(sys.modules, {"frappe":self.f,
+                "softsystem97.technician_os.rules":self.rules,
+                "softsystem97.technician_os":NS(api=tech),
+                "softsystem97.integrations.ticket_bridge":NS(policy=self.policy)}):
+            self.access = load("access","remote/access.py")
+
+    def check(self):
+        return self.access.authorize_technician_ticket(self.ticket,"tech")
+
+    def test_exact(self):
+        for track,rule in self.rules.TRACKS.items():
+            self.m.track = self.profile.track = track
+            self.f.get_roles.return_value = [rule["role"]]
+            self.assertEqual(self.check(),("tech",track))
+            self.f.get_roles.return_value.append("System Manager")
+            self.assertRaises(PermissionError,self.check)
+
+    def test_specialist_approval(self):
+        self.m.approved_by = self.m.created_by_user
+        for track in ("BANK","CYBER"):
+            self.m.track = self.profile.track = track
+            self.f.get_roles.return_value = [self.rules.TRACKS[track]["role"]]
+            self.assertRaises(PermissionError,self.check)
+
+    def test_assignment(self):
+        self.policy.assigned.return_value = False
+        self.assertRaises(PermissionError,self.check)
+
+    def test_wrong_role(self):
+        self.f.get_roles.return_value = ["SS97 Technicien N4"]
+        self.assertRaises(PermissionError,self.check)
+
+    def test_suspended(self):
+        self.profile.state = "SUSPENDED"
+        self.assertRaises(PermissionError,self.check)
+
+    def test_wrong_customer(self):
+        self.m.customer = "other"
+        self.assertRaises(PermissionError,self.check)
