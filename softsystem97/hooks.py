@@ -138,3 +138,6 @@ website_route_rules = [
         "to_route": "ss97-n2-admin-pilot",
     },
 ]
+
+
+doctype_js = {"Issue": "public/js/ss97_mesh_ticket.js"}

@@ -1,0 +1,89 @@
+{% extends "templates/web.html" %}
+{% block page_content %}
+<section id="ss97-assist" class="container py-4">
+  <h1>Assistance à distance</h1>
+  <p>Un accord concerne un seul ticket. Une confirmation sur votre ordinateur reste nécessaire.</p>
+  {% if frappe.session.user == "Guest" %}
+  <a href="/login?redirect-to=/assistance-ticket">Se connecter</a>
+  {% else %}
+  <label for="ref">Numéro du ticket</label>
+  <input class="form-control" id="ref" maxlength="140">
+  <div class="my-3">
+    <button id="client" class="btn btn-default">Mes demandes</button>
+    <button id="tech" class="btn btn-default">Mes interventions</button>
+    <button id="prepare" class="btn btn-primary">Technicien · préparer une invitation</button>
+  </div>
+  <label for="join">Code reçu du technicien</label>
+  <input class="form-control" id="join" inputmode="numeric" maxlength="9" autocomplete="off">
+  <button id="review" class="btn btn-primary my-2">Vérifier la demande avant de répondre</button>
+  <p role="status" id="feedback"></p>
+  <div id="sessions"></div>
+  <p>Pour interrompre un bureau déjà ouvert, utilisez la barre locale MeshCentral. Retirer l’accord ici bloque les nouvelles ouvertures depuis ce portail.</p>
+  <script>
+  frappe.ready(function () {
+    const root = document.querySelector('#ss97-assist');
+    const el = id => root.querySelector('#'+id);
+    const list = el('sessions'), info = el('feedback');
+    const ticket = () => el('ref').value.trim();
+    el('ref').value = new URLSearchParams(location.search).get('ticket') || '';
+    const labels = {CREATED:'Invitation créée', CLIENT_READY:'Décision attendue',
+      CLIENT_APPROVED:'Accord portail donné', DECLINED:'Refusée', EXPIRED:'Expirée',
+      ENDED:'Terminée', ERROR:'Erreur', ACTIVE:'En cours'};
+    let busy = false;
+    async function run(method,args,who) {
+      if (busy) return;
+      busy = true;
+      list.replaceChildren();
+      info.textContent = 'Vérification en cours…';
+      try {
+        const res = await frappe.call({method:'softsystem97.remote.'+method, args,
+          type: method === 'api.ticket_remote_history' ? 'GET' : 'POST'});
+        if (res.exc || !res.message) throw Error();
+        const data = res.message;
+        info.textContent = '';
+        if (method === 'mesh_ticket.handoff') {
+          if (data.console !== 'https://ss97.test:8443/') throw Error();
+          info.textContent = data.ticket+' · '+data.role+' · Confirmez le poste avec le client. Si le navigateur signale une connexion non sécurisée, arrêtez-vous.';
+          location.assign(data.console);
+          return;
+        }
+        if (data.join_code) info.textContent = 'Code à usage unique à communiquer au client du ticket uniquement · '+data.join_code;
+        if (data.sessions && !data.sessions.length) info.textContent = 'Aucune demande pour ce ticket.';
+        for (const s of data.sessions || [data]) {
+          const box = document.createElement('article');
+          box.className = 'card p-3 mb-2';
+          box.textContent = s.ticket_name+' · '+s.technician+' · '+(labels[s.state] || s.state)+' · Échéance '+s.expires_at;
+          list.append(box);
+          const action = (label,fn) => {
+            const b = document.createElement('button');
+            b.className = 'btn btn-default mt-2'; b.textContent = label;
+            b.onclick = fn; box.append(b);
+          };
+          const session_id = s.session_id;
+          if (who === 'client' && s.state === 'CLIENT_READY') {
+            action('Autoriser cette demande',()=>run('api.decide_session',{session_id,approve:1},who));
+            action('Refuser',()=>run('api.decide_session',{session_id,approve:0},who));
+          }
+          if (who === 'technician' && s.state === 'CLIENT_APPROVED')
+            action('Vérifier et ouvrir MeshCentral',()=>run('mesh_ticket.handoff',{session_id,ticket_name:s.ticket_name},who));
+          if (['CREATED','CLIENT_READY','CLIENT_APPROVED'].includes(s.state))
+            action(who==='client'?'Retirer ma demande ou mon accord':'Annuler l’invitation',()=>run('api.end_session',{session_id,audience:who},who));
+        }
+      } catch (_) {
+        info.textContent = 'Demande indisponible. Actualisez le suivi du ticket et vérifiez vos autorisations.';
+      } finally { busy = false; }
+    }
+    const historyFor = audience => run('api.ticket_remote_history',{ticket_name:ticket(),audience},audience);
+    el('client').onclick = ()=>historyFor('client');
+    el('tech').onclick = ()=>historyFor('technician');
+    el('prepare').onclick = ()=>run('api.prepare_session',{ticket_name:ticket()},'technician');
+    el('review').onclick = ()=>{
+      const join_code = el('join').value.trim();
+      el('join').value = '';
+      return run('api.join_session',{join_code},'client');
+    };
+  });
+  </script>
+  {% endif %}
+</section>
+{% endblock %}
