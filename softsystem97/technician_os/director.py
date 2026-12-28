@@ -78,3 +78,49 @@ def submit_for_review(application):
         api._log("PROFILE", profile.name, "IN_REVIEW", actor)
     return {"name": profile.name, "state": profile.state, "exam": profile.source_exam,
             "application": profile.source_application}
+
+
+
+@frappe.whitelist(methods=["POST"])
+def review_evidence(application, exam_id, profile_id, decision, evidence_reference=""):
+    """Human evidence review only, never activation or a contract."""
+    from .rules import next_profile_state
+
+    api._enabled()
+    reviewer = api._manager()
+    if reviewer in ("Guest", "Administrator") or decision not in ("EXAM_VALIDATED", "DOCUMENTS_VALIDATED"):
+        refuse()
+    if not all(isinstance(s, str) and 0 < len(s) <= 140 for s in (application, exam_id, profile_id)):
+        refuse()
+    record = frappe.get_doc("SS97 Technician Application", application, for_update=True)
+    record.check_permission("read")
+    if record.exam_result != exam_id or not record.email_id:
+        refuse()
+    exam = frappe.get_doc("SS97 Exam Result", exam_id, for_update=True)
+    exam.check_permission("read")
+    name = frappe.db.get_value("User", {"email": record.email_id.strip()}, "name")
+    if not name or name == reviewer:
+        refuse()
+    api._lock_candidate_account(name)
+    user = frappe.get_doc("User", name, for_update=True)
+    user.check_permission("read")
+    profile = api._profile_for_user(name, lock=True)
+    if (not profile or profile.name != profile_id or profile.candidate_user != name
+            or profile.engagement != "DIRECTOR" or profile.track != "L2"
+            or profile.source_application != record.name or profile.source_exam != exam.name
+            or not eligible(record, exam, user, frappe.get_roles(name), reviewer)
+            or not next_profile_state(profile.state, decision)):
+        refuse()
+    if decision == "DOCUMENTS_VALIDATED":
+        if not api._documents_verified(profile):
+            frappe.throw("Les pièces privées exigées doivent être vérifiées.", frappe.PermissionError)
+        try:
+            proof = api.reference(evidence_reference, "Preuve de vérification")
+        except ValueError as exc:
+            frappe.throw(str(exc), frappe.PermissionError)
+        profile.verification_reference = proof
+        profile.documents_validated_by = reviewer
+    profile.state = decision
+    profile.save(ignore_permissions=True)
+    api._log("PROFILE", profile.name, decision, reviewer)
+    return {"name": profile.name, "state": profile.state}
