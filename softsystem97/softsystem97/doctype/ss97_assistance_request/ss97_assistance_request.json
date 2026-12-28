@@ -1,0 +1,65 @@
+{
+  "doctype": "DocType",
+  "name": "SS97 Assistance Request",
+  "module": "SoftSystem97",
+  "engine": "InnoDB",
+  "autoname": "hash",
+  "allow_rename": 0,
+  "track_changes": 1,
+  "field_order": [
+    "ticket",
+    "customer",
+    "requester",
+    "state"
+  ],
+  "fields": [
+    {
+      "fieldname": "ticket",
+      "label": "Ticket",
+      "options": "Issue",
+      "fieldtype": "Link",
+      "reqd": 1,
+      "read_only": 1,
+      "search_index": 1,
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "customer",
+      "label": "Client",
+      "options": "Customer",
+      "fieldtype": "Link",
+      "reqd": 1,
+      "read_only": 1,
+      "search_index": 1,
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "requester",
+      "label": "Demandeur",
+      "options": "User",
+      "fieldtype": "Link",
+      "reqd": 1,
+      "read_only": 1,
+      "search_index": 1,
+      "in_list_view": 1
+    },
+    {
+      "fieldname": "state",
+      "label": "État",
+      "fieldtype": "Select",
+      "options": "Demandée\nAnnulée\nInvitation préparée",
+      "reqd": 1,
+      "read_only": 1,
+      "in_list_view": 1
+    }
+  ],
+  "permissions": [
+    {
+      "role": "System Manager",
+      "read": 1,
+      "report": 1
+    }
+  ],
+  "sort_field": "modified",
+  "sort_order": "DESC"
+}

@@ -9,7 +9,11 @@
   <label for="ref">Numéro du ticket</label>
   <input class="form-control" id="ref" maxlength="140">
   <div class="my-3">
-    <button id="client" class="btn btn-default">Mes demandes</button>
+    <button id="request" class="btn btn-primary">Demander une assistance pour ce ticket</button>
+    <button id="status" class="btn btn-default">Suivre ma demande</button>
+    <button id="cancel" class="btn btn-default">Annuler ma demande</button>
+    <p class="mt-2">Cette demande ne donne aucun accès à votre ordinateur. Si vous avez déjà reçu une invitation, utilisez le suivi des invitations pour retirer votre accord.</p>
+    <button id="client" class="btn btn-default">Mes invitations</button>
     <button id="tech" class="btn btn-default">Mes interventions</button>
     <button id="prepare" class="btn btn-primary">Technicien · préparer une invitation</button>
   </div>
@@ -41,6 +45,10 @@
         if (res.exc || !res.message) throw Error();
         const data = res.message;
         info.textContent = '';
+        if (method === 'ticket_request.request_help') {
+          info.textContent = data.ticket+' · '+(data.pending ? 'Demande enregistrée. En attente d’une invitation.' : 'Aucune demande en attente. Consultez aussi vos invitations.');
+          return;
+        }
         if (method === 'mesh_ticket.handoff') {
           if (data.console !== 'https://ss97.test:8443/') throw Error();
           info.textContent = data.ticket+' · '+data.role+' · Confirmez le poste avec le client. Si le navigateur signale une connexion non sécurisée, arrêtez-vous.';
@@ -74,6 +82,13 @@
       } finally { busy = false; }
     }
     const historyFor = audience => run('api.ticket_remote_history',{ticket_name:ticket(),audience},audience);
+    for (const action of ['request','status','cancel']) {
+      el(action).onclick = () => {
+        if (!ticket()) { info.textContent = 'Saisissez le numéro de votre ticket.'; return; }
+        if (action === 'cancel' && !confirm('Annuler la demande pour '+ticket()+' ?')) return;
+        run('ticket_request.request_help',{ticket_name:ticket(),action},'client');
+      };
+    }
     el('client').onclick = ()=>historyFor('client');
     el('tech').onclick = ()=>historyFor('technician');
     el('prepare').onclick = ()=>run('api.prepare_session',{ticket_name:ticket()},'technician');
