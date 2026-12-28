@@ -9,19 +9,54 @@
   <button type="button" class="btn btn-primary my-3" id="register-n2">Créer ou retrouver la fiche et la mettre en revue</button>
   <p role="status" id="result-n2"></p>
   <a hidden id="profile-n2">Ouvrir la fiche technicien</a>
+  <section id="review-n2" hidden>
+    <p>Un gestionnaire distinct du candidat doit contrôler les justificatifs avec son compte nominatif. Le compte Administrator ne peut pas valider. Cette décision ne donne aucun accès distant.</p>
+    <button class="btn btn-secondary" type="button" id="decision-n2"></button>
+  </section>
   <script>
   (() => {
     const button = document.getElementById("register-n2");
     const result = document.getElementById("result-n2");
     const link = document.getElementById("profile-n2");
+    const section = document.getElementById("review-n2");
+    const decide = document.getElementById("decision-n2");
+    const field = document.getElementById("dossier");
+    field.addEventListener("input", () => { section.hidden = link.hidden = true; });
+    function display(data) {
+      section.hidden = true;
+      if (field.value.trim() !== data.application) return;
+      const exam = data.state === "IN_REVIEW";
+      if (!exam && data.state !== "EXAM_VALIDATED") return;
+      section.hidden = false;
+      decide.textContent = exam ? "Valider l’examen après contrôle" : "Confirmer les pièces vérifiées";
+      decide.onclick = async () => {
+        if (field.value.trim() !== data.application) return;
+        const proof = exam ? "" : window.prompt("Référence du contrôle des pièces privées");
+        if (!exam && (!proof || !proof.trim())) return;
+        if (!window.confirm(decide.textContent + " · " + data.application + " · " + data.exam + " ?")) return;
+        decide.disabled = button.disabled = field.disabled = true;
+        try {
+          const decision = exam ? "EXAM_VALIDATED" : "DOCUMENTS_VALIDATED";
+          const r = await frappe.call({method: "softsystem97.technician_os.director.review_evidence",
+            type: "POST", args: {application: data.application, exam_id: data.exam,
+              profile_id: data.name, decision, evidence_reference: proof}});
+          if (!r || r.exc || !r.message || r.message.name !== data.name || r.message.state !== decision) throw Error();
+          result.textContent = data.application + " · " + decision + " · Intervention non activée";
+          display({...data, state: decision});
+        } catch (e) {
+          result.textContent = "Décision non confirmée. Rechargez la fiche avant de réessayer.";
+          section.hidden = true;
+        } finally { decide.disabled = button.disabled = field.disabled = false; }
+      };
+    }
     button.addEventListener("click", async () => {
-      link.hidden = true;
+      section.hidden = link.hidden = true;
       const application = document.getElementById("dossier").value.trim();
       if (!/^SS97-TECH-[0-9]+$/.test(application)) {
         result.textContent = "Vérifiez le numéro de candidature.";
         return;
       }
-      button.disabled = true;
+      field.disabled = button.disabled = true;
       result.textContent = "Vérification en cours…";
       try {
         const r = await frappe.call({method: "softsystem97.technician_os.director.submit_for_review",
@@ -31,9 +66,10 @@
         result.textContent = [data.application, data.exam, data.state === "IN_REVIEW" ? "En revue" : data.state].join(" · ");
         link.href = "/desk/softsystem97/ss97-technician-profile/" + encodeURIComponent(data.name);
         link.hidden = false;
+        display(data);
       } catch (e) {
         result.textContent = "Enregistrement non confirmé. Vérifiez le dossier et les droits du gestionnaire.";
-      } finally { button.disabled = false; }
+      } finally { field.disabled = button.disabled = false; }
     });
   })();
   </script>
