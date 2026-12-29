@@ -31,11 +31,11 @@ class AcademyEnrollmentTests(unittest.TestCase):
 
     def test_public_catalog_has_four_languages_and_no_checkout(self):
         catalog = self.api.public_catalog()
-        self.assertEqual([row["track"] for row in catalog], ["CLAUDE_INIT", "CLAUDE_PRO", "CHATGPT_INIT", "CHATGPT_PRO",
+        self.assertEqual([row["track"] for row in catalog], ["CLAUDE_INIT", "CLAUDE_PRO", "CHATGPT_INIT", "CHATGPT_PRO", "GEMINI_INIT", "GEMINI_PRO",
              "NUMERIQUE_INIT", "EXCEL_BUREAUTIQUE", "IA_AVANCEE", "CYBER_FORMATION"])
         for row in catalog:
             self.assertEqual(set(row["labels"]), {"fr", "en", "es", "ht"})
-            self.assertEqual(row["price_eur"], {"CLAUDE_INIT": 49, "CLAUDE_PRO": 99, "CHATGPT_INIT": 49, "CHATGPT_PRO": 99,
+            self.assertEqual(row["price_eur"], {"CLAUDE_INIT": 49, "CLAUDE_PRO": 99, "CHATGPT_INIT": 49, "CHATGPT_PRO": 99, "GEMINI_INIT": 49, "GEMINI_PRO": 99,
                 "NUMERIQUE_INIT": 59, "EXCEL_BUREAUTIQUE": 89, "IA_AVANCEE": 199, "CYBER_FORMATION": 249}[row["track"]])
             self.assertFalse(row["checkout_enabled"])
 
