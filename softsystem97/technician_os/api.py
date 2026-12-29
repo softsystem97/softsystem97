@@ -137,7 +137,11 @@ def _private_document_still_valid(document, candidate_user):
          "attached_to_doctype", "attached_to_name"], as_dict=True,
     )
     try:
-        check_private_upload(file_data, candidate_user)
+        if file_data and file_data.get("attached_to_doctype") == "SS97 Technician Application":
+            from .director_identity import recheck
+            recheck(document, candidate_user, file_data)
+        else:
+            check_private_upload(file_data, candidate_user)
         contents = frappe.get_doc("File", document.file).get_content()
         check_document_content(document.category, file_data.get("file_name"), contents)
     except (ValueError, TypeError, OSError, AttributeError):
@@ -148,7 +152,7 @@ def _private_document_still_valid(document, candidate_user):
 def _documents_verified(profile):
     documents = frappe.get_all(
         DOCUMENT, filters={"profile": profile.name, "candidate_user": profile.candidate_user},
-        fields=["category", "candidate_user", "state", "file"], limit_page_length=10,
+        fields=["category", "candidate_user", "state", "file", "profile"], limit_page_length=10,
     )
     verified = {}
     for document in documents:

@@ -11,6 +11,7 @@
   <a hidden id="profile-n2">Ouvrir la fiche technicien</a>
   <section id="review-n2" hidden>
     <p>Un gestionnaire distinct du candidat doit contrôler les justificatifs avec son compte nominatif. Le compte Administrator ne peut pas valider. Cette décision ne donne aucun accès distant.</p>
+    <button type="button" class="btn btn-secondary" id="identity-n2">Soumettre la pièce d’identité existante au contrôle</button>
     <button class="btn btn-secondary" type="button" id="decision-n2"></button>
   </section>
   <script>
@@ -28,13 +29,27 @@
       const exam = data.state === "IN_REVIEW";
       if (!exam && data.state !== "EXAM_VALIDATED") return;
       section.hidden = false;
+      const identity = document.getElementById("identity-n2");
+      identity.onclick = async () => {
+        if (field.value.trim() !== data.application ||
+            !window.confirm("Rattacher la pièce privée au dossier " + data.application + " pour contrôle, sans valider le profil ?")) return;
+        identity.disabled = decide.disabled = button.disabled = field.disabled = true;
+        try {
+          const r = await frappe.call({method: "softsystem97.technician_os.director_identity.submit_existing_identity",
+            type: "POST", args: {application: data.application, profile_id: data.name}});
+          if (r.exc || !r.message || r.message.state !== "SUBMITTED") throw Error();
+          result.textContent = data.application + " · Identité soumise, en attente de vérification.";
+        } catch (e) {
+          result.textContent = "Rattachement non confirmé. Vérifiez le propriétaire et les pièces déjà soumises.";
+        } finally { identity.disabled = decide.disabled = button.disabled = field.disabled = false; }
+      };
       decide.textContent = exam ? "Valider l’examen après contrôle" : "Confirmer les pièces vérifiées";
       decide.onclick = async () => {
         if (field.value.trim() !== data.application) return;
         const proof = exam ? "" : window.prompt("Référence du contrôle des pièces privées");
         if (!exam && (!proof || !proof.trim())) return;
         if (!window.confirm(decide.textContent + " · " + data.application + " · " + data.exam + " ?")) return;
-        decide.disabled = button.disabled = field.disabled = true;
+        identity.disabled = decide.disabled = button.disabled = field.disabled = true;
         try {
           const decision = exam ? "EXAM_VALIDATED" : "DOCUMENTS_VALIDATED";
           const r = await frappe.call({method: "softsystem97.technician_os.director.review_evidence",
@@ -46,7 +61,7 @@
         } catch (e) {
           result.textContent = "Décision non confirmée. Rechargez la fiche avant de réessayer.";
           section.hidden = true;
-        } finally { decide.disabled = button.disabled = field.disabled = false; }
+        } finally { identity.disabled = decide.disabled = button.disabled = field.disabled = false; }
       };
     }
     button.addEventListener("click", async () => {
