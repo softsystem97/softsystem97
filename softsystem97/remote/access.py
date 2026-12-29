@@ -72,7 +72,7 @@ def authorize_technician_ticket(ticket, technician=None):
     profile = technician_os._profile_for_user(user)
     roles = set(frappe.get_roles(user))
     if (not profile or profile.candidate_user != user or profile.track not in TRACKS
-            or profile.state != "ACTIVE" or profile.engagement != "FREELANCE"
+            or profile.state != "ACTIVE" or (profile.engagement != "FREELANCE" and not technician_os._operator(profile))
             or roles & CONFLICTING_OPERATOR_ROLES
             or not exact_track_role(roles, profile.track)):
         _deny()
