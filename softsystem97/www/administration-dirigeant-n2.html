@@ -1,6 +1,6 @@
 {% extends "templates/web.html" %}
 {% block page_content %}
-<main class="container py-5" style="max-width:720px">
+<main class="container py-5 ss97-review" style="max-width:720px">
   <h1>Profil dirigeant N2</h1>
   {% if can_register %}
   <p>Rattachez un compte N2 à sa candidature et à son examen existant. Le dossier sera enregistré pour examen administratif. Cette opération ne donne aucun droit de connexion à distance.</p>
@@ -10,6 +10,11 @@
   <p role="status" id="result-n2"></p>
   <a hidden id="profile-n2">Ouvrir la fiche technicien</a>
   <section id="review-n2" hidden>
+    <h2>Justificatif de compétence</h2>
+    <p>En cas de perte du diplôme, le candidat peut présenter ce relevé interne pour examen. Le gestionnaire doit comparer les références avec le dossier source.</p>
+    <button class="btn btn-secondary mb-3" type="button" id="extract-n2">Imprimer le relevé d’examen ou enregistrer en PDF</button>
+    <p><a href="/justificatifs-n2">Dépôt privé depuis le compte du candidat</a></p>
+    <h2>Contrôle administratif</h2>
     <p>Un gestionnaire distinct du candidat doit contrôler les justificatifs avec son compte nominatif. Le compte Administrator ne peut pas valider. Cette décision ne donne aucun accès distant.</p>
     <button type="button" class="btn btn-secondary" id="identity-n2">Soumettre la pièce d’identité existante au contrôle</button>
     <button class="btn btn-secondary" type="button" id="decision-n2"></button>
@@ -29,6 +34,30 @@
       const exam = data.state === "IN_REVIEW";
       if (!exam && data.state !== "EXAM_VALIDATED") return;
       section.hidden = false;
+      document.getElementById("extract-n2").onclick = () => {
+        if (field.value.trim() !== data.application || !data.exam) return;
+        const w = window.open("about:blank", "_blank");
+        if (!w) { result.textContent = "Autorisez la fenêtre d’impression pour ce site."; return; }
+        w.opener = null;
+        const d = w.document;
+        d.title = "SS97 - Relevé interne " + data.exam;
+        d.documentElement.lang = "fr";
+        d.body.style.cssText = "font:18px/1.6 sans-serif;margin:8%;color:#102338;background:white";
+        for (const [tag, line] of [
+          ["h1","Soft System 97"],
+          ["h2","Relevé interne d’examen technique N2"],
+          ["p","Candidature " + data.application],
+          ["p","Examen " + data.exam + " · Standard · Réussi"],
+          ["p","Profil dirigeant " + data.name],
+          ["p","Édité le " + new Date().toLocaleDateString("fr-FR")],
+          ["p","À vérifier dans SS97 avant décision. Ce relevé interne ne vaut ni diplôme d’État, ni validation administrative, ni autorisation d’intervention."]
+        ]) {
+          const el = d.createElement(tag);
+          el.textContent = line;
+          d.body.append(el);
+        }
+        w.print();
+      };
       const identity = document.getElementById("identity-n2");
       identity.onclick = async () => {
         if (field.value.trim() !== data.application ||
