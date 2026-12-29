@@ -4,6 +4,15 @@
   <h1>Profil dirigeant N2</h1>
   {% if can_register %}
   <p>Rattachez un compte N2 à sa candidature et à son examen existant. Le dossier sera enregistré pour examen administratif. Cette opération ne donne aucun droit de connexion à distance.</p>
+  <h2>Habilitations des techniciens</h2>
+  <div id="ss97-levels" aria-live="polite" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:16px 0">
+    {% for key, label in [("N2","Généraliste"),("N3","Banque"),("N4","Cybersécurité")] %}
+    <article style="padding:16px;background:#102e48;color:white;border:1px solid #8cc4db;border-radius:12px">
+      <h3>{{ key }} · {{ label }}</h3>
+      <p id="count-{{ key }}">Vérification en cours…</p>
+    </article>
+    {% endfor %}
+  </div>
   <details class="my-3"><summary>Contrôler le pont, les profils et Stripe</summary>
     <button type="button" class="btn btn-secondary" id="check-site">Actualiser les contrôles</button>
     <div role="status" id="site-status"></div>
@@ -44,10 +53,14 @@
           stripe_live_flag:"Paiements réels autorisés",stripe_test_box:"Case mode test cochée",stripe_client_configured:"Client Stripe LIVE initialisable"}))
           row(label,s[key]?"Oui":"Non");
         row("Mode Stripe effectif",s.stripe_mode);
-        for(const [role,count] of Object.entries(s.levels))row(role+" · profils actifs",count);
+        for(const [role,count] of Object.entries(s.levels)){
+          const item=document.getElementById("count-"+role.split(" ").pop());
+          if(item)item.textContent=count===0?"Aucun profil actif":count+(count===1?" profil actif":" profils actifs");
+        }
         row("Limites","Aucun paiement ni essai de connexion effectué par ce contrôle.");
-      } catch {out.textContent="Contrôle indisponible. Vérifiez le rôle gestionnaire et les migrations.";}
+      } catch {document.querySelectorAll("#ss97-levels p").forEach(el=>el.textContent="Contrôle indisponible");out.textContent="Contrôle indisponible. Vérifiez le rôle gestionnaire et les migrations.";}
     };
+    frappe.ready(()=>document.getElementById("check-site").click());
     const button = document.getElementById("register-n2");
     const result = document.getElementById("result-n2");
     const link = document.getElementById("profile-n2");
