@@ -20,10 +20,11 @@ web_include_css = [
     "/assets/softsystem97/css/ss97_human_experience.css?v=20261119-2",
     "/assets/softsystem97/css/ss97_client_journey.css?v=20261120-1",
     "/assets/softsystem97/css/password-contrast.css?v=20261211-1",
-    "/assets/softsystem97/css/portal-contrast.css",
+    "/assets/softsystem97/css/portal-contrast.css?v=20261229-4",
     "/assets/softsystem97/css/technician_scroll.css?v=20261119-tech-scroll-1",
 ]
 web_include_js = [
+    "/assets/softsystem97/js/ss97_readability.js?v=20261229-4",
     "/assets/softsystem97/js/ss97_commercial_eur.js?v=20261229-2",
     "/assets/softsystem97/js/ss97_human_experience.js?v=20261119-3",
     "/assets/softsystem97/js/ss97_client_journey.js?v=20261211-1",

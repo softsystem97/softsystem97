@@ -1,8 +1,12 @@
 {% extends "templates/web.html" %}
 {% block page_content %}
-<section class="container py-4" style="max-width:740px">
+<section class="container py-4 ss97-review" style="max-width:740px">
 <h1>Justificatifs du dirigeant N2</h1>
 <p>Utilisez le compte nominatif associé à votre candidature. Le dépôt privé transmet une pièce au contrôle administratif. Il ne valide ni le profil ni une intervention.</p>
+<details class="my-3"><summary>J’ai perdu mon diplôme. Que déposer ?</summary>
+<p>Dans « Diplôme ou justificatif de compétence », vous pouvez proposer une attestation de réussite ou le relevé interne de votre examen SS97 pour contrôle. Le gestionnaire peut imprimer ce relevé depuis la fiche dirigeant N2.</p>
+<p>Une déclaration de perte explique l’absence du diplôme. Elle ne prouve pas à elle seule la compétence. Le Kbis et l’avis INSEE concernent votre entreprise. Déposez la pièce d’identité séparément depuis votre compte nominatif.</p>
+</details>
 {% if frappe.session.user == "Guest" %}
 <a href="/login?redirect-to=/justificatifs-n2">Connexion au compte N2</a>
 {% else %}
