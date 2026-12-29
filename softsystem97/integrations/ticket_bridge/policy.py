@@ -157,6 +157,13 @@ def technician(user=None):
                          frappe.PermissionError)
 
         profile = profiles[0]
+        if profile.engagement == "DIRECTOR":
+            from softsystem97.technician_os import api
+            full = api._profile_for_user(user)
+            if (TRACKS["L2"]["role"] != role or not full or full.engagement!="DIRECTOR" or full.track!="L2"
+                    or full.candidate_user!=user or not api._operator(full)):
+                frappe.throw("Mandat N2 invalide.",frappe.PermissionError)
+            return user
 
         if (
             profile.track not in TRACKS
@@ -259,7 +266,14 @@ def approved_assignment_query():
             WHERE classified.name = t.reference_name
                 AND classified.ss97_required_track = profile.track
                 AND profile.state = 'ACTIVE'
-                AND profile.engagement = 'FREELANCE'
+                AND (profile.engagement = 'FREELANCE' OR
+                    (profile.engagement='DIRECTOR' AND profile.track='L2'
+                     AND COALESCE(profile.source_application,'') != ''
+                     AND COALESCE(profile.source_exam,'') != ''
+                     AND COALESCE(profile.verification_reference,'') != ''
+                     AND COALESCE(profile.director_mandate,'') != ''
+                     AND profile.activated_by NOT IN ('Administrator','Guest',profile.candidate_user)
+                     AND profile.documents_validated_by NOT IN ('Administrator','Guest',profile.candidate_user)))
                 AND classified.ss97_required_track
                     IN ('L2', 'BANK', 'CYBER')
         )"""
@@ -411,3 +425,4 @@ def require_ticket_track(doc, user):
             "Specialite incompatible.",
             frappe.PermissionError
         )
+
