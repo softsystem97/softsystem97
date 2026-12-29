@@ -191,7 +191,7 @@
   }
   lang.addEventListener("change", () => {
     const panel = $("academy-course-panel"); if (panel) { panel.hidden = true; panel.replaceChildren(); }
-    render();
+    if (tracks.length) render();
   });
   if (window.frappe && typeof frappe.ready === "function") frappe.ready(load);
   else if (document.readyState === "complete") load();
