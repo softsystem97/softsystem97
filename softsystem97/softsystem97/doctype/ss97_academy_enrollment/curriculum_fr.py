@@ -304,5 +304,81 @@ LESSONS_FR = {
       ],
       "correct": 2
     }
-  ]
+  ],
+  "GEMINI_INIT": [
+    {
+      "id": "01",
+      "title": "Comprendre Gemini",
+      "body": "Gemini est un assistant d’intelligence artificielle de Google. Les outils disponibles changent selon le compte, l’application et la version. Dans cette première leçon, partez d’une tâche simple et fictive. Écrivez le résultat attendu, le public visé et la longueur souhaitée. Comparez une consigne vague à une consigne précise. N’utilisez pas de données client ou de documents confidentiels dans un exercice.",
+      "question": "Que doit préciser une consigne utile ?",
+      "options": [
+        "Le résultat attendu et le contexte nécessaire",
+        "Le maximum de renseignements personnels",
+        "Une demande de réponse certaine même sans source"
+      ],
+      "correct": 0
+    },
+    {
+      "id": "02",
+      "title": "Construire et améliorer une consigne",
+      "body": "Décrivez le contexte, la tâche, les contraintes et la forme de sortie. Exemple : « À partir de ces faits fictifs, prépare une liste de cinq vérifications, signale les informations manquantes et n’invente aucun chiffre. » Demandez ensuite une révision ciblée, puis vérifiez que la réponse suit chaque contrainte.",
+      "question": "Comment corriger une réponse qui ne respecte pas le format ?",
+      "options": [
+        "Reformuler la contrainte et demander une nouvelle version",
+        "Accepter la première version sans contrôle",
+        "Ajouter des données réelles non nécessaires"
+      ],
+      "correct": 0
+    },
+    {
+      "id": "03",
+      "title": "Vérifier et protéger les informations",
+      "body": "Relisez chaque affirmation importante et contrôlez les chiffres dans les sources d’origine. Un lien ou une citation doit être ouvert et vérifié. Les fonctionnalités de recherche ou d’import de documents dépendent de l’offre et des réglages du compte. Respectez les règles de confidentialité de votre organisation.",
+      "question": "Avant d’utiliser une information importante produite par Gemini ?",
+      "options": [
+        "La vérifier dans une source fiable",
+        "La considérer vraie parce qu’elle est bien rédigée",
+        "La transmettre sans contrôle"
+      ],
+      "correct": 0
+    }
+  ],
+  "GEMINI_PRO": [
+    {
+      "id": "01",
+      "title": "Concevoir un processus professionnel",
+      "body": "Définissez l’objectif, les données autorisées, les étapes, les contrôles humains et le format du résultat. Commencez avec un exemple fictif. Demandez à Gemini de séparer les faits fournis, les hypothèses et les questions à poser. Testez aussi un dossier volontairement incomplet.",
+      "question": "Que faire lorsqu’une information nécessaire manque ?",
+      "options": [
+        "La faire inventer par l’assistant",
+        "La signaler et demander une précision",
+        "Remplacer le contrôle humain"
+      ],
+      "correct": 1
+    },
+    {
+      "id": "02",
+      "title": "Analyser avec des sources contrôlées",
+      "body": "Si votre compte et vos règles internes l’autorisent, fournissez uniquement des documents adaptés à l’exercice. Demandez une synthèse avec les passages ou références qui soutiennent chaque point. Vérifiez les références, les dates, les unités et les éventuelles contradictions dans les documents originaux.",
+      "question": "Comment contrôler une synthèse documentaire ?",
+      "options": [
+        "Vérifier chaque affirmation dans le document source",
+        "Se fier au ton assuré",
+        "Ignorer les dates et les unités"
+      ],
+      "correct": 0
+    },
+    {
+      "id": "03",
+      "title": "Déployer un usage responsable en équipe",
+      "body": "Rédigez une procédure courte : usages permis, données interdites, validation avant envoi et personne responsable. Faites relire les résultats sensibles par une personne qualifiée. Gardez une trace proportionnée des changements et revoyez le processus si l’interface ou les fonctions changent.",
+      "question": "Qui reste responsable d’un résultat utilisé au travail ?",
+      "options": [
+        "Le modèle uniquement",
+        "L’organisation et la personne qui le valide",
+        "Personne si l’outil a généré le texte"
+      ],
+      "correct": 1
+    }
+  ],
 }
