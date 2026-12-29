@@ -151,11 +151,16 @@
     // before this script loads and never call ss97AuthResolve again. Initiate
     // the server check here, even when no dashboard guard is present.
     resolve(function (profile) {
-      if (/^\/espace-technicien\/login\/?$/.test(location.pathname) &&
+      if (/^\/(?:espace-technicien\/login|connexion-technicien)\/?$/.test(location.pathname) &&
           profile.authenticated && profile.isTechnician) {
         // A fixed same-origin destination avoids trusting a stale client
         // profile or a user-controlled redirect-to query string.
-        location.replace('/espace-technicien/dashboard');
+        switch (profile.track) {
+          case 'L2': return location.replace('/ss97-tech-n2');
+          case 'BANK': return location.replace('/ss97-tech-banque');
+          case 'CYBER': return location.replace('/ss97-tech-cyber');
+          default: return location.replace('/espace-technicien/dashboard');
+        }
       }
     });
   }

@@ -40,7 +40,7 @@
     {
       "fieldname": "track",
       "fieldtype": "Select",
-      "options": "CLAUDE_INIT\nCLAUDE_PRO\nCHATGPT_INIT\nCHATGPT_PRO\nNUMERIQUE_INIT\nEXCEL_BUREAUTIQUE\nIA_AVANCEE\nCYBER_FORMATION",
+      "options": "CLAUDE_INIT\nCLAUDE_PRO\nCHATGPT_INIT\nCHATGPT_PRO\nGEMINI_INIT\nGEMINI_PRO\nNUMERIQUE_INIT\nEXCEL_BUREAUTIQUE\nIA_AVANCEE\nCYBER_FORMATION",
       "label": "Code formation Academy",
       "reqd": 1,
       "read_only": 1

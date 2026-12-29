@@ -77,6 +77,9 @@ def my_technician_access():
     # cannot bypass this requirement by also retaining a legacy generic role.
     if roles & TRACK_ROLES:
         result["isTechnician"] = _active_specialty_profile(user, roles, disabled)
+        if result["isTechnician"]:
+            # The check above requires exactly one role matching the active profile.
+            result["track"] = next(key for key, spec in TRACKS.items() if spec["role"] in roles)
     result["user"] = user
     result["fullName"] = frappe.db.get_value("User", user, "full_name") or user
     return result

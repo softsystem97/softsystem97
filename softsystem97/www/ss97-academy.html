@@ -9,7 +9,8 @@
 </style>
 <main class="ss97-academy">
 <h1>SS97 Academy</h1>
-<p>Formations numériques et professionnelles indépendantes : intelligence artificielle, informatique, bureautique et cybersécurité.</p>
+<p>Formations pratiques indépendantes sur ChatGPT, Claude, Gemini, l’informatique, la bureautique et la cybersécurité.</p>
+<p>SS97 Academy n’est ni affiliée ni certifiée par OpenAI, Anthropic ou Google. Les fonctions de ces outils peuvent évoluer.</p>
 <label for="academy-lang">Langue / Language / Idioma / Lang</label>
 <select id="academy-lang"><option value="fr">Français</option><option value="en">English</option><option value="es">Español</option><option value="ht">Kreyòl ayisyen</option></select>
 <article aria-labelledby="academy-student-title">
@@ -25,7 +26,22 @@
 {% endif %}
 <h3>Catalogue des formations</h3>
 <p>Tarifs de lancement affichés. Les inscriptions sont sans engagement jusqu’à l’ouverture des paiements et des cours correspondants.</p>
-<div id="academy-training-catalog"></div>
+<div id="academy-training-catalog" aria-live="polite">
+{% for course in course_catalog %}
+  <article>
+    <h4>{{ course.labels.fr }}</h4>
+    <p>Prix de lancement : {{ course.price_eur }} €</p>
+    {% set lesson = course_previews.get(course.track) %}
+    {% if lesson %}
+      <details>
+        <summary>Voir l’aperçu gratuit</summary>
+        <h5>{{ lesson.title }}</h5>
+        <p>{{ lesson.body }}</p>
+      </details>
+    {% endif %}
+  </article>
+{% endfor %}
+</div>
 </article>
 {% if not is_guest %}
 <section id="academy-course-panel" hidden aria-label="Ma formation"></section>

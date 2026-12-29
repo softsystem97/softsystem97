@@ -185,6 +185,8 @@ def prepare_session(ticket_name):
         "expires_at": assistance_window_end(prepared_at),
     }).insert(ignore_permissions=True)
     _event(session, "CREATED", technician)
+    from .ticket_request import link_invitation
+    link_invitation(ticket)
     return {**_view(session), "join_code": code}
 
 

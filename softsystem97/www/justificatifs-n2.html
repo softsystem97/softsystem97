@@ -1,0 +1,77 @@
+{% extends "templates/web.html" %}
+{% block page_content %}
+<section class="container py-4 ss97-review" style="max-width:740px">
+<h1>Justificatifs du dirigeant N2</h1>
+<p>Utilisez le compte nominatif associé à votre candidature. Le dépôt privé transmet une pièce au contrôle administratif. Il ne valide ni le profil ni une intervention.</p>
+<details class="my-3"><summary>J’ai perdu mon diplôme. Que déposer ?</summary>
+<p>Dans « Diplôme ou justificatif de compétence », vous pouvez proposer une attestation de réussite ou le relevé interne de votre examen SS97 pour contrôle. Le gestionnaire peut imprimer ce relevé depuis la fiche dirigeant N2.</p>
+<p>Une déclaration de perte explique l’absence du diplôme. Elle ne prouve pas à elle seule la compétence. Le Kbis et l’avis INSEE concernent votre entreprise. Déposez la pièce d’identité séparément depuis votre compte nominatif.</p>
+</details>
+{% if frappe.session.user == "Guest" %}
+<a href="/login?redirect-to=/justificatifs-n2">Connexion au compte N2</a>
+{% else %}
+<p role="status" id="proof-status">Vérification du profil…</p>
+<div id="proof-items"></div>
+<script>
+frappe.ready(async function(){
+ const status=document.getElementById("proof-status"), items=document.getElementById("proof-items");
+ const base="softsystem97.technician_os.api.";
+ let busy=false;
+ try{
+   const data=(await frappe.call({method:base+"get_my_workspace",type:"GET"})).message;
+   if(data?.profile?.engagement!=="DIRECTOR"||data.profile.track!=="L2") throw Error();
+   status.textContent="Dossier N2 · "+data.profile.state;
+   for(const doc of data.documents){
+     const area=document.createElement("section"),title=document.createElement("h3");
+     title.textContent=doc.label+" · "+doc.state;area.append(title);items.append(area);
+     if(!["MISSING","REJECTED"].includes(doc.state)||!["IN_REVIEW","EXAM_VALIDATED"].includes(data.profile.state)) continue;
+     if(doc.category==="DIPLOMA"){
+       const exam=document.createElement("button");
+       exam.type="button";exam.className="btn btn-primary my-2";
+       exam.textContent="Soumettre mon examen SS97 comme justificatif de compétence";
+       area.append(exam);
+       exam.onclick=async()=>{
+         if(busy||!confirm("Transmettre votre relevé interne au gestionnaire pour vérification ?"))return;
+         busy=true;exam.disabled=true;
+         try {
+           const r=await frappe.call({method:"softsystem97.technician_os.director.submit_exam_record",type:"POST"});
+           if(r.exc||r.message?.state!=="SUBMITTED")throw Error();
+           area.replaceChildren(title); title.textContent=doc.label+" · Soumis au contrôle";
+           status.textContent="Relevé déposé. Décision administrative en attente.";
+         } catch {status.textContent="Dépôt non confirmé. Vérifiez le dossier ou utilisez votre PDF.";exam.disabled=false;}
+         finally {busy=false;}
+       };
+     }
+     const file=document.createElement("input"), submit=document.createElement("button");
+     file.type="file";file.accept=".pdf,.jpg,.jpeg,.png";file.setAttribute("aria-label",doc.label);
+     submit.className="btn btn-primary my-3";submit.textContent="Déposer pour contrôle";
+     area.append(file,submit);
+     submit.onclick=async()=>{
+       if(busy)return;
+       const source=file.files[0];
+       if(!source||!source.size||source.size>8388608||!/[.](pdf|jpe?g|png)$/i.test(source.name)){
+          status.textContent="Choisissez un fichier PDF, JPEG ou PNG de 8 Mo maximum.";return;
+       }
+       busy=true;submit.disabled=true;
+       try{
+         const form=new FormData();form.append("file",source);form.append("is_private","1");
+         const r=await fetch("/api/method/upload_file",{method:"POST",body:form,credentials:"same-origin",
+           headers:{"X-Frappe-CSRF-Token":frappe.csrf_token}});
+         if(!r.ok)throw Error();
+         const saved=(await r.json()).message;
+         if(!saved?.name||Number(saved.is_private)!==1)throw Error();
+         const result=await frappe.call({method:base+"submit_private_document",type:"POST",
+            args:{category:doc.category,file_id:saved.name}});
+         if(result.message?.state!=="SUBMITTED")throw Error();
+         area.replaceChildren(title);title.textContent=doc.label+" · Soumis au contrôle";
+         status.textContent="Dépôt confirmé. Vérification administrative en attente.";
+       }catch{status.textContent="Dépôt non confirmé. Actualisez le dossier avant de réessayer.";submit.disabled=false;}
+       finally{busy=false;}
+     };
+   }
+ }catch{status.textContent="Ce dossier nécessite la connexion au compte personnel du dirigeant N2.";}
+});
+</script>
+{% endif %}
+</section>
+{% endblock %}

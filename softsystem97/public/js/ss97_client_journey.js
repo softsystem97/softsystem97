@@ -93,6 +93,20 @@
     return a;
   }
 
+  function routes(parent) {
+    const labels = {
+      fr:["Suivre par référence","Assistance à distance","Tarifs","Abonnements"],
+      en:["Track by reference","Remote assistance","Pricing","Subscriptions"],
+      es:["Seguir por referencia","Asistencia remota","Precios","Suscripciones"],
+      ht:["Swiv ak referans","Asistans a distans","Pri","Abònman"]
+    };
+    const nav=el("nav","ss97-journey-actions",parent);
+    const links=["/suivre-mon-ticket","/assistance-ticket","/tarifs","/abonnements"].map(url=>link(nav,url,"secondary"));
+    return ()=>links.forEach((a,i)=>{
+      a.textContent=(labels[lang()]||labels.fr)[i];
+      a.style.cssText="background:#092943!important;color:#fff!important;-webkit-text-fill-color:#fff!important;border:1px solid #86d6ff;white-space:normal;min-height:44px";
+    });
+  }
   function mountPortal() {
     var root = document.querySelector(".ss97-m5");
     var hero = root && root.querySelector(":scope > .hero");
@@ -111,6 +125,7 @@
     var create = link(buttons, "/ouvrir-ticket/new", "primary");
     var follow = link(buttons, ticketsPath, "secondary");
     var account = link(buttons, "/connexion-client", "quiet");
+    var updateNav=routes(section);
     var stepsTitle = textNode("h3", section);
     var grid = el("div", "ss97-journey-grid", section);
     var steps = Array.from({length: 4}, function (_, index) {
@@ -124,6 +139,7 @@
     var safetyBody = textNode("p", safety);
     hero.insertAdjacentElement("afterend", section);
     return function (t) {
+      updateNav();
       eyebrow.textContent = t.eyebrow; title.textContent = t.headline; intro.textContent = t.intro;
       create.textContent = t.start; follow.textContent = t.follow; account.textContent = t.account;
       stepsTitle.textContent = t.stepsTitle;
@@ -141,10 +157,12 @@
     var title = textNode("h2", section);
     var intro = textNode("p", section); intro.className = "ss97-journey-intro";
     var list = el("ul", "ss97-journey-tips", section);
+    var updateNav=routes(section);
     var tips = Array.from({length: 3}, function () { return textNode("li", list); });
     var safety = el("p", "ss97-journey-inline-safety", section);
     hero.insertAdjacentElement("afterend", section);
     return function (t) {
+      updateNav();
       title.textContent = t.ticketTitle; intro.textContent = t.ticketIntro;
       tips.forEach(function (tip, i) {tip.textContent = t.ticketTips[i];});
       safety.textContent = t.security;
@@ -186,3 +204,4 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", begin);
   else begin();
 })();
+

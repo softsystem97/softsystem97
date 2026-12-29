@@ -20,19 +20,21 @@ web_include_css = [
     "/assets/softsystem97/css/ss97_human_experience.css?v=20261119-2",
     "/assets/softsystem97/css/ss97_client_journey.css?v=20261120-1",
     "/assets/softsystem97/css/password-contrast.css?v=20261211-1",
-    "/assets/softsystem97/css/portal-contrast.css",
+    "/assets/softsystem97/css/portal-contrast.css?v=20261229-4",
     "/assets/softsystem97/css/technician_scroll.css?v=20261119-tech-scroll-1",
 ]
 web_include_js = [
+    "/assets/softsystem97/js/ss97_readability.js?v=20261229-4",
+    "/assets/softsystem97/js/ss97_commercial_eur.js?v=20261229-2",
     "/assets/softsystem97/js/ss97_human_experience.js?v=20261119-3",
-    "/assets/softsystem97/js/ss97_client_journey.js?v=20261211-1",
+    "/assets/softsystem97/js/ss97_client_journey.js?v=20261229-5",
     "/assets/softsystem97/js/password-visibility.js?v=20261211-1",
     "/assets/softsystem97/js/ss97_recruitment_form.js?v=20261214-1",
     "/assets/softsystem97/js/ss97_candidate_documents.js?v=20261213-1",
     # Explicit session check for the technician website, including Website Users.
     # Version the URL so the browser/CDN cannot reuse the old in-flight legacy
     # auth bridge after Frappe Cloud deploys a corrected app build.
-    "/assets/softsystem97/js/technician_session_auth.js?v=20261119-tech-pages-5",
+    "/assets/softsystem97/js/technician_session_auth.js?v=20261215-tech-pages-6",
     # Shared FR/EN/ES/HT technician navigation, including the missing HT choice.
     "/assets/softsystem97/js/technician_language.js?v=20261119-tech-languages-1",
     # The legacy agenda Web Page had a permanent "Chargement…" placeholder,
@@ -138,3 +140,10 @@ website_route_rules = [
         "to_route": "ss97-n2-admin-pilot",
     },
 ]
+
+
+doctype_js = {
+    "Issue": "public/js/ss97_mesh_ticket.js",
+    "SS97 Technician Application": "public/js/ss97_director.js",
+}
+

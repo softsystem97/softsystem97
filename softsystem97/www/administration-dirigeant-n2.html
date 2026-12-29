@@ -1,0 +1,233 @@
+{% extends "templates/web.html" %}
+{% block page_content %}
+<main class="container py-5 ss97-review" style="max-width:720px">
+  <h1>Profil dirigeant N2</h1>
+  {% if can_register %}
+  <p>Rattachez un compte N2 à sa candidature et à son examen existant. Le dossier sera enregistré pour examen administratif. Cette opération ne donne aucun droit de connexion à distance.</p>
+  <h2>Habilitations des techniciens</h2>
+  <div id="ss97-levels" aria-live="polite" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:16px 0">
+    {% for key, label in [("N2","Généraliste"),("N3","Banque"),("N4","Cybersécurité")] %}
+    <article style="padding:16px;background:#102e48;color:white;border:1px solid #8cc4db;border-radius:12px">
+      <h3>{{ key }} · {{ label }}</h3>
+      <p id="count-{{ key }}">Vérification en cours…</p>
+    </article>
+    {% endfor %}
+  </div>
+  <details class="my-3"><summary>Contrôler le pont, les profils et Stripe</summary>
+    <button type="button" class="btn btn-secondary" id="check-site">Actualiser les contrôles</button>
+    <div role="status" id="site-status"></div>
+  </details>
+  <label for="dossier">Numéro de candidature</label>
+  <input id="dossier" class="form-control" maxlength="140" placeholder="SS97-TECH-…" autocomplete="off">
+  <button type="button" class="btn btn-primary my-3" id="register-n2">Créer ou retrouver la fiche et la mettre en revue</button>
+  <p role="status" id="result-n2"></p>
+  <a hidden id="profile-n2">Ouvrir la fiche technicien</a>
+  <section id="mandate-n2" hidden>
+    <h2>Intervention du dirigeant N2</h2>
+    <p>Décision réservée à un gestionnaire nominatif distinct du dirigeant. Le mandat couvre uniquement les missions internes N2 sans rémunération freelance. L’accord du client reste obligatoire pour chaque intervention.</p>
+    <button class="btn btn-primary" type="button" id="mandate-action"></button>
+  </section>
+  <section id="review-n2" hidden>
+    <h2>Justificatif de compétence</h2>
+    <p>En cas de perte du diplôme, le candidat peut présenter ce relevé interne pour examen. Le gestionnaire doit comparer les références avec le dossier source.</p>
+    <button class="btn btn-secondary mb-3" type="button" id="extract-n2">Imprimer le relevé d’examen ou enregistrer en PDF</button>
+    <p><a href="/justificatifs-n2">Dépôt privé depuis le compte du candidat</a></p>
+    <h2>Contrôle administratif</h2>
+    <p>Un gestionnaire distinct du candidat doit contrôler les justificatifs avec son compte nominatif. Le compte Administrator ne peut pas valider. Cette décision ne donne aucun accès distant.</p>
+    <button type="button" class="btn btn-secondary" id="identity-n2">Soumettre la pièce d’identité existante au contrôle</button>
+    <button class="btn btn-secondary" type="button" id="docs-n2">Consulter les justificatifs privés</button>
+    <div id="docs-list" aria-live="polite"></div>
+    <button class="btn btn-secondary" type="button" id="decision-n2"></button>
+  </section>
+  <script>
+  (() => {
+    document.getElementById("check-site").onclick=async()=>{
+      const out=document.getElementById("site-status");
+      out.textContent="Lecture en cours…";
+      try {
+        const {message:s}=await frappe.call({method:"softsystem97.technician_os.operational_status.status",type:"GET"});
+        const row=(k,v)=>{const p=document.createElement("p");p.textContent=k+" · "+v;out.append(p);};
+        out.replaceChildren();
+        for(const [key,label] of Object.entries({scripts_reviewed:"Scripts des tickets contrôlés",stripe_webhook_set:"Secret de notification LIVE renseigné",bridge_enabled:"Pont activé",bridge_valid:"Contrôles du pont réussis",
+          multi_track:"Routage par spécialité",assistance_valid:"Configuration assistance valide",mesh_configured:"Liaison MeshCentral renseignée",
+          stripe_live_flag:"Paiements réels autorisés",stripe_test_box:"Case mode test cochée",stripe_client_configured:"Client Stripe LIVE initialisable"}))
+          row(label,s[key]?"Oui":"Non");
+        row("Mode Stripe effectif",s.stripe_mode);
+        for(const [role,count] of Object.entries(s.levels)){
+          const item=document.getElementById("count-"+role.split(" ").pop());
+          if(item)item.textContent=count===0?"Aucun profil actif":count+(count===1?" profil actif":" profils actifs");
+        }
+        row("Limites","Aucun paiement ni essai de connexion effectué par ce contrôle.");
+      } catch {document.querySelectorAll("#ss97-levels p").forEach(el=>el.textContent="Contrôle indisponible");out.textContent="Contrôle indisponible. Vérifiez le rôle gestionnaire et les migrations.";}
+    };
+    frappe.ready(()=>document.getElementById("check-site").click());
+    const button = document.getElementById("register-n2");
+    const result = document.getElementById("result-n2");
+    const link = document.getElementById("profile-n2");
+    const section = document.getElementById("review-n2");
+    const decide = document.getElementById("decision-n2");
+    const field = document.getElementById("dossier");
+    const mandate = document.getElementById("mandate-n2");
+    const act = document.getElementById("mandate-action");
+    field.addEventListener("input", () => { mandate.hidden = section.hidden = link.hidden = true; });
+    function display(data) {
+      mandate.hidden = true;
+      if (field.value.trim() === data.application && ["DOCUMENTS_VALIDATED","ACTIVE"].includes(data.state)) {
+        const grant = data.state === "DOCUMENTS_VALIDATED";
+        mandate.hidden = false;
+        act.textContent = grant ? "Autoriser les interventions N2" : "Suspendre les interventions N2";
+        act.onclick = async () => {
+          if (field.value.trim() !== data.application) return;
+          const evidence = prompt(grant ? "Référence de la décision d’autorisation" : "Motif de la suspension");
+          if (!evidence?.trim() || !confirm(act.textContent + " · " + data.application + " ?")) return;
+          act.disabled = field.disabled = button.disabled = true;
+          try {
+            const r = await frappe.call({method:"softsystem97.technician_os.director_access.mandate",
+              type:"POST",args:{profile_id:data.name,decision:grant?"AUTHORIZE":"SUSPEND",evidence}});
+            if (r.exc || r.message?.state !== (grant?"ACTIVE":"SUSPENDED")) throw Error();
+            result.textContent = data.application + (grant?" · Mandat N2 actif":" · Mandat suspendu");
+            display({...data,state:r.message.state});
+          } catch { result.textContent = "Décision non confirmée. Rechargez le dossier."; mandate.hidden=true; }
+          finally { act.disabled = field.disabled = button.disabled = false; }
+        };
+      }
+      section.hidden = true;
+      if (field.value.trim() !== data.application) return;
+      const exam = data.state === "IN_REVIEW";
+      if (!exam && data.state !== "EXAM_VALIDATED") return;
+      section.hidden = false;
+      const docs=document.getElementById("docs-list");
+      docs.replaceChildren();
+      const inspect=document.getElementById("docs-n2");
+      inspect.onclick=async()=>{
+        const current=()=>!section.hidden && field.value.trim()===data.application;
+        if(!current())return;
+        docs.textContent="Lecture des pièces…";
+        try{
+          const r=await frappe.call({method:"softsystem97.technician_os.api.get_admin_documents",type:"GET",
+            args:{profile_id:data.name}});
+          if(!current())return;
+          const rows=r.message.documents;
+          docs.replaceChildren();
+          for(const [category,label] of [["IDENTITY","Identité"],["DIPLOMA","Compétence"]]){
+            const matches=rows.filter(d=>d.category===category);
+            const line=document.createElement("p");
+            docs.append(line);
+            if(matches.length!==1){line.textContent=label+" · Pièce absente, ambiguë ou inaccessible";continue;}
+            const doc=matches[0];
+            const url=new URL(doc.private_url,location.origin);
+            if(url.origin!==location.origin || !url.pathname.startsWith("/private/files/"))throw Error();
+            const link=document.createElement("a");
+            link.href=url.href;link.target="_blank";link.rel="noopener noreferrer";
+            link.textContent=label+" · "+doc.file_name;
+            line.append(link," · "+({SUBMITTED:"À vérifier",VERIFIED:"Vérifié",REJECTED:"Refusé"}[doc.state]||doc.state));
+            if(doc.state!=="SUBMITTED")continue;
+            for(const [action,caption] of [["VERIFIED","Valider"],["REJECTED","Refuser"]]){
+              const btn=document.createElement("button");
+              btn.type="button";btn.className="btn btn-secondary m-1";btn.textContent=caption;
+              line.append(btn);
+              btn.onclick=async()=>{
+                if(!current())return;
+                const proof=prompt("Référence du contrôle humain, sans numéro de pièce");
+                if(!proof?.trim()||!confirm(caption+" · "+label+" · "+data.application+" ?"))return;
+                line.querySelectorAll("button").forEach(b=>b.disabled=true);
+                try{
+                  const res=await frappe.call({method:"softsystem97.technician_os.api.review_document",type:"POST",
+                    args:{document_id:doc.document_id,decision:action,evidence_reference:proof}});
+                  if(res.message?.state!==action)throw Error();
+                  if(current())await inspect.onclick();
+                }catch{if(current())line.textContent="Décision non confirmée. Rechargez les pièces.";}
+              };
+            }
+          }
+        }catch{if(current())docs.textContent="Lecture indisponible. Vérifiez le dossier.";}
+      };
+      document.getElementById("extract-n2").onclick = () => {
+        if (field.value.trim() !== data.application || !data.exam) return;
+        const w = window.open("about:blank", "_blank");
+        if (!w) { result.textContent = "Autorisez la fenêtre d’impression pour ce site."; return; }
+        w.opener = null;
+        const d = w.document;
+        d.title = "SS97 - Relevé interne " + data.exam;
+        d.documentElement.lang = "fr";
+        d.body.style.cssText = "font:18px/1.6 sans-serif;margin:8%;color:#102338;background:white";
+        for (const [tag, line] of [
+          ["h1","Soft System 97"],
+          ["h2","Relevé interne d’examen technique N2"],
+          ["p","Candidature " + data.application],
+          ["p","Examen " + data.exam + " · Standard · Réussi"],
+          ["p","Profil dirigeant " + data.name],
+          ["p","Édité le " + new Date().toLocaleDateString("fr-FR")],
+          ["p","À vérifier dans SS97 avant décision. Ce relevé interne ne vaut ni diplôme d’État, ni validation administrative, ni autorisation d’intervention."]
+        ]) {
+          const el = d.createElement(tag);
+          el.textContent = line;
+          d.body.append(el);
+        }
+        w.print();
+      };
+      const identity = document.getElementById("identity-n2");
+      identity.onclick = async () => {
+        if (field.value.trim() !== data.application ||
+            !window.confirm("Rattacher la pièce privée au dossier " + data.application + " pour contrôle, sans valider le profil ?")) return;
+        identity.disabled = decide.disabled = button.disabled = field.disabled = true;
+        try {
+          const r = await frappe.call({method: "softsystem97.technician_os.director_identity.submit_existing_identity",
+            type: "POST", args: {application: data.application, profile_id: data.name}});
+          if (r.exc || !r.message || r.message.state !== "SUBMITTED") throw Error();
+          result.textContent = data.application + " · Identité soumise, en attente de vérification.";
+        } catch (e) {
+          result.textContent = "Rattachement non confirmé. Le dirigeant peut déposer sa pièce depuis son compte nominatif sur /justificatifs-n2.";
+        } finally { identity.disabled = decide.disabled = button.disabled = field.disabled = false; }
+      };
+      decide.textContent = exam ? "Valider l’examen après contrôle" : "Confirmer les pièces vérifiées";
+      decide.onclick = async () => {
+        if (field.value.trim() !== data.application) return;
+        const proof = exam ? "" : window.prompt("Référence du contrôle des pièces privées");
+        if (!exam && (!proof || !proof.trim())) return;
+        if (!window.confirm(decide.textContent + " · " + data.application + " · " + data.exam + " ?")) return;
+        identity.disabled = decide.disabled = button.disabled = field.disabled = true;
+        try {
+          const decision = exam ? "EXAM_VALIDATED" : "DOCUMENTS_VALIDATED";
+          const r = await frappe.call({method: "softsystem97.technician_os.director.review_evidence",
+            type: "POST", args: {application: data.application, exam_id: data.exam,
+              profile_id: data.name, decision, evidence_reference: proof}});
+          if (!r || r.exc || !r.message || r.message.name !== data.name || r.message.state !== decision) throw Error();
+          result.textContent = data.application + " · " + decision + " · Intervention non activée";
+          display({...data, state: decision});
+        } catch (e) {
+          result.textContent = "Décision non confirmée. Rechargez la fiche avant de réessayer.";
+          section.hidden = true;
+        } finally { identity.disabled = decide.disabled = button.disabled = field.disabled = false; }
+      };
+    }
+    button.addEventListener("click", async () => {
+      mandate.hidden = section.hidden = link.hidden = true;
+      const application = document.getElementById("dossier").value.trim();
+      if (!/^SS97-TECH-[0-9]+$/.test(application)) {
+        result.textContent = "Vérifiez le numéro de candidature.";
+        return;
+      }
+      field.disabled = button.disabled = true;
+      result.textContent = "Vérification en cours…";
+      try {
+        const r = await frappe.call({method: "softsystem97.technician_os.director.submit_for_review",
+                                     type: "POST", args: {application}});
+        if (!r || r.exc || !r.message || r.message.application !== application || !r.message.name) throw Error();
+        const data = r.message;
+        result.textContent = [data.application, data.exam, data.state === "IN_REVIEW" ? "En revue" : data.state].join(" · ");
+        link.href = "/desk/softsystem97/ss97-technician-profile/" + encodeURIComponent(data.name);
+        link.hidden = false;
+        display(data);
+      } catch (e) {
+        result.textContent = "Enregistrement non confirmé. Vérifiez le dossier et les droits du gestionnaire.";
+      } finally { field.disabled = button.disabled = false; }
+    });
+  })();
+  </script>
+  {% else %}
+  <p>Accès réservé à un gestionnaire authentifié.</p>
+  {% endif %}
+</main>
+{% endblock %}
+

@@ -110,7 +110,9 @@ class N2SessionReleaseTests(unittest.TestCase):
         for track in ("L2", "BANK", "CYBER"):
             with self.subTest(track=track):
                 module, _ = specialty_endpoint(track=track)
-                self.assertTrue(module.my_technician_access()["isTechnician"])
+                result = module.my_technician_access()
+                self.assertTrue(result["isTechnician"])
+                self.assertEqual(result["track"], track)
 
     def test_suspended_and_unsigned_specialists_cannot_enter(self):
         for state, engagement in (("SUSPENDED", "FREELANCE"),
@@ -152,7 +154,7 @@ class N2SessionReleaseTests(unittest.TestCase):
         hooks = (SOURCE.parent.parent / "hooks.py").read_text(encoding="utf-8")
         self.assertIn("/assets/softsystem97/js/password-visibility.js", hooks)
         self.assertIn("/assets/softsystem97/js/technician_session_auth.js", hooks)
-        self.assertIn("technician_session_auth.js?v=20261119-tech-pages-5", hooks)
+        self.assertIn("technician_session_auth.js?v=20261215-tech-pages-6", hooks)
         self.assertIn("technician_language.js?v=20261119-tech-languages-1", hooks)
         self.assertIn("/assets/softsystem97/css/portal-contrast.css", hooks)
 

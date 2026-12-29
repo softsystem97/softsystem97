@@ -96,18 +96,27 @@
       SUSPENDED:"Suspendue", CANCELLED:"Annulée"})[state] || "À vérifier";
   }
   async function load() {
-    ready = false; render();
+    ready = false;
     try {
       const courses = await rpc("public_catalog");
       if (!Array.isArray(courses) || !courses.every(c => c && c.track && c.labels)) throw Error("Catalogue indisponible.");
       tracks = courses;
-      if (!root) return;
+    } catch (error) {
+      // Keep the server-rendered catalogue and free previews available when an API call fails.
+      say("Le catalogue reste consultable. " + error.message);
+      return;
+    }
+    if (!root) { render(); return; }
+    try {
       const data = await rpc("my_profile");
       profile.textContent = "Mon profil : " + data.full_name;
       rows = data.enrollments;
       ready = true;
-    } catch (error) { say(error.message); }
-    finally { render(); }
+    } catch (error) {
+      profile.textContent = "Utilisez un compte apprenant personnel pour suivre vos inscriptions.";
+      say("Catalogue consultable. Inscription indisponible pour cette session.");
+    }
+    render();
   }
   async function enroll(track) {
     if (!ready || busy || rows.some(r => r.track === track)) return;
@@ -182,9 +191,8 @@
   }
   lang.addEventListener("change", () => {
     const panel = $("academy-course-panel"); if (panel) { panel.hidden = true; panel.replaceChildren(); }
-    render();
+    if (tracks.length) render();
   });
-  render();
   if (window.frappe && typeof frappe.ready === "function") frappe.ready(load);
   else if (document.readyState === "complete") load();
   else window.addEventListener("load", load, {once:true});

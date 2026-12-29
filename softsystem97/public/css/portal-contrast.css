@@ -87,3 +87,27 @@ input[type="search"]:-webkit-autofill {
   color: #fff !important;
   -webkit-text-fill-color: #fff !important;
 }
+
+/* Portal pages rendered inside Frappe's dark website shell. */
+:is(#ss97-assist, .ss97-review) {
+  background:#07192d; color:#f5f9ff; border-radius:14px;
+  padding-inline:clamp(16px,4vw,36px); overflow-wrap:anywhere;
+}
+:is(#ss97-assist,.ss97-review) :is(h1,h2,h3,p,label,summary) {
+  color:#f6faff !important; -webkit-text-fill-color:currentColor !important;
+  opacity:1; line-height:1.45;
+}
+:is(#ss97-assist,.ss97-review) a:not(.btn) {color:#95e6ff !important;text-decoration:underline}
+:is(#ss97-assist,.ss97-review) :is(input,textarea,select,.btn-secondary) {
+  background:#fff !important; color:#102337 !important; -webkit-text-fill-color:currentColor !important;
+}
+:is(#ss97-assist,.ss97-review) .btn-primary {background:#0753ad !important;color:white !important;-webkit-text-fill-color:currentColor !important}
+:is(#ss97-assist,.ss97-review) :is(input,textarea)::placeholder {color:#45576a !important;opacity:1;-webkit-text-fill-color:#45576a !important}
+:is(#ss97-assist,.ss97-review) :is(input,.btn,button) {max-width:100%;white-space:normal;height:auto;min-height:44px}
+:is(#ss97-assist,.ss97-review) :focus-visible {outline:3px solid #ffc756;outline-offset:3px}
+:is(#ss97-assist,.ss97-review) summary {cursor:pointer;text-decoration:underline}
+@media screen {
+ html body [data-ss97-ink="light"] {color:white !important;-webkit-text-fill-color:white !important}
+ html body [data-ss97-ink="dark"] {color:black !important;-webkit-text-fill-color:black !important}
+ html body a[data-ss97-ink] {text-decoration:underline}
+}
