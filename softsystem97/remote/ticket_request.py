@@ -49,12 +49,23 @@ def request_help(ticket_name, action="status"):
             or frappe.db.get_value("User", user, "user_type") != "Website User"):
         deny()
     customer = policy.client_customer_for_user(user)
-    if not customer or not frappe.db.exists("Issue", {
+    ticket_name = ticket_name.strip()
+    if not customer:
+        deny()
+    public_ref = None
+    if ticket_name.startswith("SS97-TKT-"):
+        public_ref = ticket_name
+        matches = frappe.get_all("Issue", filters={"ss97_public_ref": public_ref,
+            "customer": customer, "raised_by": user}, pluck="name", limit_page_length=2)
+        if len(matches) != 1:
+            deny()
+        ticket_name = matches[0]
+    if not frappe.db.exists("Issue", {
             "name": ticket_name, "customer": customer, "raised_by": user}):
         deny()
     ticket = frappe.get_doc("Issue", ticket_name, for_update=True)
     if (ticket.customer != customer or ticket.raised_by != user
-            or ticket.name != ticket_name):
+            or ticket.name != ticket_name or (public_ref and ticket.ss97_public_ref != public_ref)):
         deny()
     request = current(ticket)
     if action == "request":

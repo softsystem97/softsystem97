@@ -40,7 +40,7 @@
           if (r.exc || !r.message || r.message.state !== "SUBMITTED") throw Error();
           result.textContent = data.application + " · Identité soumise, en attente de vérification.";
         } catch (e) {
-          result.textContent = "Rattachement non confirmé. Vérifiez le propriétaire et les pièces déjà soumises.";
+          result.textContent = "Rattachement non confirmé. Le dirigeant peut déposer sa pièce depuis son compte nominatif sur /justificatifs-n2.";
         } finally { identity.disabled = decide.disabled = button.disabled = field.disabled = false; }
       };
       decide.textContent = exam ? "Valider l’examen après contrôle" : "Confirmer les pièces vérifiées";

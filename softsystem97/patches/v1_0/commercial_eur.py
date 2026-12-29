@@ -21,7 +21,7 @@ def rewrite(script):
     new = '"price_list": "SS97 EUR HT", "selling": 1, "currency": "EUR"'
     if old not in script and new in script:
         return script
-    if script.count(old) != 1 or '"Item Price"' not in script:
+    if not script.count(old) or '"Item Price"' not in script:
         raise ValueError("Unexpected commercial script version")
     result = script.replace(old, new)
     compile(result, "<commercial>", "exec")
@@ -72,7 +72,7 @@ def migrate_pages():
         changes = {}
         if "ss97_client_subscription" in content and "localStorage" in content:
             changes.update(main_section='<section id="ss97-account"><h1>Mon abonnement</h1><p>Vérification en cours…</p></section>',
-                           javascript="", no_cache=1)
+                           javascript="")
         elif "ss97_commercial_catalog" in js and "create_subscription_checkout" in js:
             # Keep unrelated navigation helpers. Only retire the legacy chooser.
             start = js.rfind("(function(){", 0, js.find("function benefits(p)"))

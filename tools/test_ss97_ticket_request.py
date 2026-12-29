@@ -28,6 +28,21 @@ class Intake(unittest.TestCase):
                 "softsystem97.integrations.ticket_bridge":NS(policy=self.policy)}):
             spec.loader.exec_module(self.api)
 
+    def test_public_reference(self):
+        self.ticket.ss97_public_ref = "SS97-TKT-ABC"
+        self.f.get_all.return_value = ["T"]
+        response = self.api.request_help("SS97-TKT-ABC", "request")
+        self.assertEqual(response, {"ticket":"T", "pending":True})
+        self.assertEqual(self.f.get_all.call_args.kwargs["filters"],
+            {"customer":"C", "raised_by":"client", "ss97_public_ref":"SS97-TKT-ABC"})
+
+    def test_changed_or_ambiguous_reference(self):
+        self.ticket.ss97_public_ref = "SS97-TKT-NEXT"
+        for rows in ([], ["T"], ["T","OTHER"]):
+            self.f.get_all.return_value = rows
+            self.assertRaises(PermissionError,self.api.request_help,"SS97-TKT-ABC","request")
+        self.request.insert.assert_not_called()
+
     def test_request(self):
         self.assertTrue(self.api.request_help("T","request")["pending"])
         self.assertEqual(self.f.get_doc.call_args.args[0]["doctype"],"SS97 Assistance Request")
