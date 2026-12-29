@@ -26,6 +26,8 @@
     <h2>Contrôle administratif</h2>
     <p>Un gestionnaire distinct du candidat doit contrôler les justificatifs avec son compte nominatif. Le compte Administrator ne peut pas valider. Cette décision ne donne aucun accès distant.</p>
     <button type="button" class="btn btn-secondary" id="identity-n2">Soumettre la pièce d’identité existante au contrôle</button>
+    <button class="btn btn-secondary" type="button" id="docs-n2">Consulter les justificatifs privés</button>
+    <div id="docs-list" aria-live="polite"></div>
     <button class="btn btn-secondary" type="button" id="decision-n2"></button>
   </section>
   <script>
@@ -37,7 +39,7 @@
         const {message:s}=await frappe.call({method:"softsystem97.technician_os.operational_status.status",type:"GET"});
         const row=(k,v)=>{const p=document.createElement("p");p.textContent=k+" · "+v;out.append(p);};
         out.replaceChildren();
-        for(const [key,label] of Object.entries({bridge_enabled:"Pont activé",bridge_valid:"Contrôles du pont réussis",
+        for(const [key,label] of Object.entries({scripts_reviewed:"Scripts des tickets contrôlés",stripe_webhook_set:"Secret de notification LIVE renseigné",bridge_enabled:"Pont activé",bridge_valid:"Contrôles du pont réussis",
           multi_track:"Routage par spécialité",assistance_valid:"Configuration assistance valide",mesh_configured:"Liaison MeshCentral renseignée",
           stripe_live_flag:"Paiements réels autorisés",stripe_test_box:"Case mode test cochée",stripe_client_configured:"Client Stripe LIVE initialisable"}))
           row(label,s[key]?"Oui":"Non");
@@ -81,6 +83,52 @@
       const exam = data.state === "IN_REVIEW";
       if (!exam && data.state !== "EXAM_VALIDATED") return;
       section.hidden = false;
+      const docs=document.getElementById("docs-list");
+      docs.replaceChildren();
+      const inspect=document.getElementById("docs-n2");
+      inspect.onclick=async()=>{
+        const current=()=>!section.hidden && field.value.trim()===data.application;
+        if(!current())return;
+        docs.textContent="Lecture des pièces…";
+        try{
+          const r=await frappe.call({method:"softsystem97.technician_os.api.get_admin_documents",type:"GET",
+            args:{profile_id:data.name}});
+          if(!current())return;
+          const rows=r.message.documents;
+          docs.replaceChildren();
+          for(const [category,label] of [["IDENTITY","Identité"],["DIPLOMA","Compétence"]]){
+            const matches=rows.filter(d=>d.category===category);
+            const line=document.createElement("p");
+            docs.append(line);
+            if(matches.length!==1){line.textContent=label+" · Pièce absente, ambiguë ou inaccessible";continue;}
+            const doc=matches[0];
+            const url=new URL(doc.private_url,location.origin);
+            if(url.origin!==location.origin || !url.pathname.startsWith("/private/files/"))throw Error();
+            const link=document.createElement("a");
+            link.href=url.href;link.target="_blank";link.rel="noopener noreferrer";
+            link.textContent=label+" · "+doc.file_name;
+            line.append(link," · "+({SUBMITTED:"À vérifier",VERIFIED:"Vérifié",REJECTED:"Refusé"}[doc.state]||doc.state));
+            if(doc.state!=="SUBMITTED")continue;
+            for(const [action,caption] of [["VERIFIED","Valider"],["REJECTED","Refuser"]]){
+              const btn=document.createElement("button");
+              btn.type="button";btn.className="btn btn-secondary m-1";btn.textContent=caption;
+              line.append(btn);
+              btn.onclick=async()=>{
+                if(!current())return;
+                const proof=prompt("Référence du contrôle humain, sans numéro de pièce");
+                if(!proof?.trim()||!confirm(caption+" · "+label+" · "+data.application+" ?"))return;
+                line.querySelectorAll("button").forEach(b=>b.disabled=true);
+                try{
+                  const res=await frappe.call({method:"softsystem97.technician_os.api.review_document",type:"POST",
+                    args:{document_id:doc.document_id,decision:action,evidence_reference:proof}});
+                  if(res.message?.state!==action)throw Error();
+                  if(current())await inspect.onclick();
+                }catch{if(current())line.textContent="Décision non confirmée. Rechargez les pièces.";}
+              };
+            }
+          }
+        }catch{if(current())docs.textContent="Lecture indisponible. Vérifiez le dossier.";}
+      };
       document.getElementById("extract-n2").onclick = () => {
         if (field.value.trim() !== data.application || !data.exam) return;
         const w = window.open("about:blank", "_blank");
