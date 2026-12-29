@@ -8,7 +8,7 @@ from .rules import TRACKS
 def status():
     api._manager()
     from softsystem97.integrations.ticket_bridge import policy
-    from softsystem97.integrations.stripe.payment_sync import stripe_mode, payments_live_enabled
+    from softsystem97.integrations.stripe.payment_sync import stripe_mode, payments_live_enabled, resolve_webhook_secret
     from softsystem97.integrations.stripe.settings import config_value, stripe_client
     from frappe.utils import cint
     from softsystem97.remote import api as remote
@@ -24,7 +24,19 @@ def status():
     bridge = cfg("ss97_ticket_bridge")
     mesh = cfg("ss97_mesh_presence")
     mode = stripe_mode() if check(stripe_mode) else "unknown"
+    from softsystem97.integrations.ticket_bridge import issue_script_review
+    try:
+        scripts=issue_script_review.inventory(frappe)
+        reviewed=issue_script_review.approval_state(scripts,bridge.get("approved_issue_scripts"),
+            bridge.get("issue_scripts_reviewed"),bridge.get("issue_scripts_review_reference"))["approved"]
+    except Exception:
+        reviewed=False
+    def webhook():
+        if not resolve_webhook_secret(True):
+            raise ValueError()
     return {
+        "scripts_reviewed":bool(reviewed),
+        "stripe_webhook_set":check(webhook),
         "bridge_enabled":bridge.get("enabled") is True,
         "bridge_valid":check(policy.settings),
         "multi_track":bridge.get("multi_track_enabled") is True,
