@@ -99,11 +99,20 @@ def _log(entity_type, entity_id, action, actor):
     return event_id
 
 
+def _operator(profile):
+    if not profile or profile.state != "ACTIVE":
+        return False
+    if profile.engagement == "FREELANCE":
+        return True
+    from .director_access import authorized
+    return profile.engagement == "DIRECTOR" and authorized(profile)
+
+
 def _my_active_profile():
     user = _user()
     profile = _profile_for_user(user)
-    if not profile or profile.state != "ACTIVE" or profile.engagement != "FREELANCE":
-        frappe.throw("Habilitation freelance non active.", frappe.PermissionError)
+    if not _operator(profile):
+        frappe.throw("Habilitation technicien non active.", frappe.PermissionError)
     if not exact_track_role(frappe.get_roles(user), profile.track):
         frappe.throw("Rôles de spécialité incohérents ou révoqués.", frappe.PermissionError)
     return profile
@@ -373,7 +382,7 @@ def review_document(document_id, decision, evidence_reference=""):
         frappe.throw("Pièce introuvable.", frappe.PermissionError)
     profile = _profile_by_id(profile_id, lock=True)
     doc = frappe.get_doc(DOCUMENT, document_id, for_update=True)
-    if (reviewer == doc.candidate_user or doc.state != "SUBMITTED"
+    if ((profile.engagement == "DIRECTOR" and reviewer in ("Guest","Administrator")) or reviewer == doc.candidate_user or doc.state != "SUBMITTED"
             or decision not in {"VERIFIED", "REJECTED"}):
         frappe.throw("Contrôle documentaire interdit.", frappe.PermissionError)
     if (profile.candidate_user != doc.candidate_user
@@ -508,13 +517,19 @@ def offer_mission(ticket_name, technician_user, offered_fee_eur,
     if not policy.assigned(ticket.name, technician_user):
         frappe.throw("Affectation native du ticket non autorisée.", frappe.PermissionError)
     profile = _profile_for_user(technician_user)
-    if (not profile or profile.state != "ACTIVE" or profile.engagement != "FREELANCE"
+    if (not _operator(profile)
             or not exact_track_role(frappe.get_roles(technician_user), profile.track)):
-        frappe.throw("Technicien freelance non habilité dans cette spécialité.", frappe.PermissionError)
+        frappe.throw("Technicien non habilité dans cette spécialité.", frappe.PermissionError)
     if frappe.db.exists(MISSION, {"ticket_name": ticket_name, "technician": technician_user}):
         frappe.throw("Mission déjà attribuée pour ce ticket et ce technicien.", frappe.PermissionError)
     try:
-        amount = fee_eur(offered_fee_eur)
+        if profile.engagement == "DIRECTOR":
+            policy.require_ticket_track(ticket, technician_user)
+            if ticket.get("ss97_required_track") != "L2" or str(offered_fee_eur) not in ("0","0.0","0.00"):
+                frappe.throw("Mission interne N2 sans rémunération freelance.",frappe.PermissionError)
+            amount = 0
+        else:
+            amount = fee_eur(offered_fee_eur)
         route = short_note(route_instructions)
         authorization = (reference(authorization_reference, "Autorisation sensible")
                          if profile.track in SENSITIVE_TRACKS else "")
@@ -654,7 +669,7 @@ def _active_assignment_ticket(mission):
             or ticket.customer != mission.customer
             or not policy.assigned(ticket.name, mission.technician)
             or not profile or profile.state != "ACTIVE"
-            or profile.engagement != "FREELANCE" or profile.track != mission.track
+            or not _operator(profile) or profile.track != mission.track
             or not exact_track_role(frappe.get_roles(mission.technician), mission.track)):
         frappe.throw("Reprise interdite : ticket, affectation ou habilitation à vérifier.", frappe.PermissionError)
     return ticket
@@ -794,7 +809,7 @@ def prepare_settlement(mission_id):
     _enabled()
     manager = _manager()
     mission = _mission_by_id(mission_id, lock=True)
-    if (mission.state != "CLIENT_ACCEPTED" or mission.technician == manager
+    if (not mission.offered_fee_eur or mission.state != "CLIENT_ACCEPTED" or mission.technician == manager
             or not mission.client_accepted_at):
         frappe.throw("Mission non éligible à la vérification financière.", frappe.PermissionError)
     if not internal_financial_review_allowed(ticket_payment_evidence(mission)):
@@ -901,3 +916,4 @@ def cancel_mission(mission_id, reason):
     mission.save(ignore_permissions=True)
     _log("MISSION", mission.name, "CANCELLED", manager)
     return _mission_view(mission)
+
