@@ -107,3 +107,19 @@
   }
   if(document.readyState==='complete') run(); else window.addEventListener('load',run,{once:true});
 })();
+(() => {
+  if (location.pathname.replace(/\/$/,'') !== '/suivre-mon-ticket') return;
+  const ref = new URLSearchParams(location.search).get('ref');
+  if (!/^SS97-TKT-[A-Z0-9]+$/.test(ref||'')) return;
+  function show(){
+    const area=document.querySelector('main')||document.querySelector('.page-content');
+    if (!area || document.getElementById('ss97-help-link')) return;
+    const link=document.createElement('a');
+    link.id='ss97-help-link'; link.className='btn btn-primary my-3';
+    link.href='/assistance-ticket?ticket='+encodeURIComponent(ref);
+    link.textContent='Demander une assistance pour '+ref;
+    area.prepend(link);
+  }
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',show,{once:true});
+  else show();
+})();
