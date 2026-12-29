@@ -124,3 +124,31 @@ def review_evidence(application, exam_id, profile_id, decision, evidence_referen
     profile.save(ignore_permissions=True)
     api._log("PROFILE", profile.name, decision, reviewer)
     return {"name": profile.name, "state": profile.state}
+
+
+@frappe.whitelist(methods=["POST"])
+def submit_exam_record():
+    """Candidate submits their own passed examination for independent review."""
+    from html import escape
+    from frappe.utils.pdf import get_pdf
+    api._enabled()
+    actor = api._user()
+    profile = api._profile_for_user(actor, lock=True)
+    if (not profile or profile.candidate_user != actor or profile.track != "L2"
+            or profile.engagement != "DIRECTOR" or profile.state not in ("IN_REVIEW","EXAM_VALIDATED")
+            or not profile.source_application or not profile.source_exam):
+        refuse()
+    record = frappe.get_doc("SS97 Technician Application",profile.source_application)
+    exam = frappe.get_doc("SS97 Exam Result",profile.source_exam)
+    user = frappe.get_doc("User", actor)
+    # This is a submission only. No reviewer is acting or granting rights here.
+    if not eligible(record,exam,user,frappe.get_roles(actor),None):
+        refuse()
+    html = ("<h1>Soft System 97</h1><h2>Relevé interne N2</h2>"
+            "<p>Candidature " + escape(record.name) + "</p><p>Examen " + escape(exam.name)
+            + " · Standard · Réussi</p><p>À contrôler. Ce relevé ne vaut ni diplôme officiel "
+            "ni autorisation d’intervention.</p>")
+    pdf = get_pdf(html)
+    file = frappe.get_doc({"doctype":"File","file_name":"Releve_N2_" + exam.name + ".pdf",
+                           "is_private":1,"content":pdf}).insert()
+    return api.submit_private_document("DIPLOMA",file.name)
