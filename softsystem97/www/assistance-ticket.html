@@ -28,8 +28,11 @@
   <input class="form-control" id="join" inputmode="numeric" maxlength="9" autocomplete="off">
   <button id="review" class="btn btn-primary my-2">Vérifier la demande avant de répondre</button>
   <p role="status" id="feedback"></p>
+  <p role="status" id="watch-status"></p>
+  <button type="button" class="btn btn-primary" id="close-window" hidden>Fermer la fenêtre MeshCentral</button>
   <div id="sessions"></div>
-  <p>Pour interrompre un bureau déjà ouvert, utilisez la barre locale MeshCentral. Retirer l’accord ici bloque les nouvelles ouvertures depuis ce portail.</p>
+  <script src="/assets/softsystem97/js/ss97_assist_window.js?v=1"></script>
+  <p>Le retrait de l’accord déclenche la fermeture de la fenêtre ouverte ici lors du prochain contrôle. Si une session reste ouverte, arrêtez-la immédiatement dans la barre locale MeshCentral.</p>
   <script>
   frappe.ready(function () {
     const root = document.querySelector('#ss97-assist');
@@ -40,8 +43,19 @@
     const labels = {CREATED:'Invitation créée', CLIENT_READY:'Décision attendue',
       CLIENT_APPROVED:'Accord portail donné', DECLINED:'Refusée', EXPIRED:'Expirée',
       ENDED:'Terminée', ERROR:'Erreur', ACTIVE:'En cours'};
+    const stopButton=el('close-window');
+    const guard=ss97AssistWindow(window,async args=>{
+      const r=await frappe.call({method:'softsystem97.remote.mesh_ticket.window_lease',type:'POST',args,quiet:true});
+      if(r.exc)throw Error();
+      return r.message;
+    },text=>{
+      el('watch-status').textContent=text;
+      stopButton.hidden=!guard.running();
+    });
+    stopButton.onclick=()=>guard.stop();
     let busy = false;
     async function run(method,args,who) {
+      if(method==='api.end_session' && guard.matches(args.session_id)) guard.stop();
       if (busy) return;
       busy = true;
       list.replaceChildren();
@@ -55,12 +69,6 @@
         if (method === 'ticket_request.request_help') {
           if (ticket() === args.ticket_name) el('ref').value = data.ticket;
           info.textContent = data.ticket+' · '+(data.pending ? 'Demande enregistrée. En attente d’une invitation.' : 'Aucune demande en attente. Consultez aussi vos invitations.');
-          return;
-        }
-        if (method === 'mesh_ticket.handoff') {
-          if (data.console !== 'https://ss97.test:8443/') throw Error();
-          info.textContent = data.ticket+' · '+data.role+' · Confirmez le poste avec le client. Si le navigateur signale une connexion non sécurisée, arrêtez-vous.';
-          location.assign(data.console);
           return;
         }
         if (data.join_code) info.textContent = 'Code à usage unique à communiquer au client du ticket uniquement · '+data.join_code;
@@ -81,7 +89,7 @@
             action('Refuser',()=>run('api.decide_session',{session_id,approve:0},who));
           }
           if (who === 'technician' && s.state === 'CLIENT_APPROVED')
-            action('Vérifier et ouvrir MeshCentral',()=>run('mesh_ticket.handoff',{session_id,ticket_name:s.ticket_name},who));
+            action('Vérifier et ouvrir MeshCentral',()=>guard.open({session_id,ticket_name:s.ticket_name}));
           if (['CREATED','CLIENT_READY','CLIENT_APPROVED'].includes(s.state))
             action(who==='client'?'Retirer ma demande ou mon accord':'Annuler l’invitation',()=>run('api.end_session',{session_id,audience:who},who));
         }
@@ -89,7 +97,23 @@
         info.textContent = 'Demande indisponible. Actualisez le suivi du ticket et vérifiez vos autorisations.';
       } finally { busy = false; }
     }
-    const historyFor = audience => run('api.ticket_remote_history',{ticket_name:ticket(),audience},audience);
+    const historyFor = async audience => {
+      if(busy)return;
+      const given=ticket();
+      if(!given){info.textContent='Saisissez la référence du ticket.';return;}
+      if(audience==='client' && given.startsWith('SS97-TKT-')){
+        busy=true;
+        try{
+          const r=await frappe.call({method:'softsystem97.remote.ticket_request.request_help',
+            type:'POST',args:{ticket_name:given,action:'status'}});
+          if(ticket()!==given)return;
+          if(!r.message?.ticket || r.exc)throw Error();
+          el('ref').value=r.message.ticket;
+        }catch{info.textContent='Référence non reconnue pour ce compte.';return;}
+        finally{busy=false;}
+      }
+      return run('api.ticket_remote_history',{ticket_name:ticket(),audience},audience);
+    };
     for (const action of ['request','status','cancel']) {
       el(action).onclick = () => {
         if (!ticket()) { info.textContent = 'Saisissez le numéro de votre ticket.'; return; }
@@ -110,3 +134,4 @@
   {% endif %}
 </section>
 {% endblock %}
+

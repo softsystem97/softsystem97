@@ -27,7 +27,7 @@ web_include_js = [
     "/assets/softsystem97/js/ss97_readability.js?v=20261229-4",
     "/assets/softsystem97/js/ss97_commercial_eur.js?v=20261229-2",
     "/assets/softsystem97/js/ss97_human_experience.js?v=20261119-3",
-    "/assets/softsystem97/js/ss97_client_journey.js?v=20261211-1",
+    "/assets/softsystem97/js/ss97_client_journey.js?v=20261229-5",
     "/assets/softsystem97/js/password-visibility.js?v=20261211-1",
     "/assets/softsystem97/js/ss97_recruitment_form.js?v=20261214-1",
     "/assets/softsystem97/js/ss97_candidate_documents.js?v=20261213-1",
@@ -146,3 +146,4 @@ doctype_js = {
     "Issue": "public/js/ss97_mesh_ticket.js",
     "SS97 Technician Application": "public/js/ss97_director.js",
 }
+

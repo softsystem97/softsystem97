@@ -35,3 +35,17 @@ def handoff(ticket_name, session_id):
     # MeshCentral independently authenticates the operator and enforces local consent.
     return {"ticket": ticket.name, "role": TRACKS[track]["role"],
             "console": "https://ss97.test:8443/", "local_consent_required": True}
+
+
+
+@frappe.whitelist(methods=["POST"])
+def window_lease(ticket_name, session_id):
+    """Revalidate all gates. No claim of an active or disconnected remote desktop."""
+    from frappe.utils import get_datetime, now_datetime
+    data = handoff(ticket_name, session_id)
+    session = api._session(session_id)
+    remaining = int((get_datetime(session.expires_at) - now_datetime()).total_seconds())
+    if remaining <= 0 or session.state != "CLIENT_APPROVED" or session.ended_at:
+        _deny()
+    data["remaining_seconds"] = remaining
+    return data
