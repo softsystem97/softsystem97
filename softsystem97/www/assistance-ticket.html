@@ -4,9 +4,16 @@
   <h1>Assistance à distance</h1>
   <p>Un accord concerne un seul ticket. Une confirmation sur votre ordinateur reste nécessaire.</p>
   {% if frappe.session.user == "Guest" %}
-  <a href="/login?redirect-to=/assistance-ticket">Se connecter</a>
+  <a id="ss97-login" href="/login?redirect-to=/assistance-ticket">Se connecter</a>
+  <script>
+    (function(){
+      const ref=new URLSearchParams(location.search).get("ticket");
+      if(/^SS97-TKT-[A-Z0-9]+$/.test(ref||""))
+        document.getElementById("ss97-login").href="/login?redirect-to="+encodeURIComponent("/assistance-ticket?ticket="+ref);
+    })();
+  </script>
   {% else %}
-  <label for="ref">Numéro du ticket</label>
+  <label for="ref">Numéro du ticket ou référence SS97-TKT-…</label>
   <input class="form-control" id="ref" maxlength="140">
   <div class="my-3">
     <button id="request" class="btn btn-primary">Demander une assistance pour ce ticket</button>
@@ -46,6 +53,7 @@
         const data = res.message;
         info.textContent = '';
         if (method === 'ticket_request.request_help') {
+          if (ticket() === args.ticket_name) el('ref').value = data.ticket;
           info.textContent = data.ticket+' · '+(data.pending ? 'Demande enregistrée. En attente d’une invitation.' : 'Aucune demande en attente. Consultez aussi vos invitations.');
           return;
         }
