@@ -25,6 +25,23 @@ frappe.ready(async function(){
      const area=document.createElement("section"),title=document.createElement("h3");
      title.textContent=doc.label+" · "+doc.state;area.append(title);items.append(area);
      if(!["MISSING","REJECTED"].includes(doc.state)||!["IN_REVIEW","EXAM_VALIDATED"].includes(data.profile.state)) continue;
+     if(doc.category==="DIPLOMA"){
+       const exam=document.createElement("button");
+       exam.type="button";exam.className="btn btn-primary my-2";
+       exam.textContent="Soumettre mon examen SS97 comme justificatif de compétence";
+       area.append(exam);
+       exam.onclick=async()=>{
+         if(busy||!confirm("Transmettre votre relevé interne au gestionnaire pour vérification ?"))return;
+         busy=true;exam.disabled=true;
+         try {
+           const r=await frappe.call({method:"softsystem97.technician_os.director.submit_exam_record",type:"POST"});
+           if(r.exc||r.message?.state!=="SUBMITTED")throw Error();
+           area.replaceChildren(title); title.textContent=doc.label+" · Soumis au contrôle";
+           status.textContent="Relevé déposé. Décision administrative en attente.";
+         } catch {status.textContent="Dépôt non confirmé. Vérifiez le dossier ou utilisez votre PDF.";exam.disabled=false;}
+         finally {busy=false;}
+       };
+     }
      const file=document.createElement("input"), submit=document.createElement("button");
      file.type="file";file.accept=".pdf,.jpg,.jpeg,.png";file.setAttribute("aria-label",doc.label);
      submit.className="btn btn-primary my-3";submit.textContent="Déposer pour contrôle";
