@@ -10,3 +10,6 @@ softsystem97.patches.v1_0.ss97_recruitment_tracks # reconcile legacy applicant S
 softsystem97.patches.v1_0.ticket_libre_safe_redirect
 softsystem97.patches.v1_0.commercial_eur
 softsystem97.patches.v1_0.commercial_eur # reprise v16 après contrôle des deux migrations
+
+
+softsystem97.patches.v1_0.portal_render
